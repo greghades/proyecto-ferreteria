@@ -2,14 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
+  Navigate,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { AuthProvider, useAuth } from "../lib/auth";
 import { StoreProvider } from "../lib/store";
 import { AppShell } from "../components/app/AppShell";
 import { Toaster } from "../components/ui/sonner";
@@ -84,21 +87,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Ferretería El Tornillo · Gestión" },
-      { name: "description", content: "Catálogo, inventario, precios USD/VES, punto de venta y compras para ferretería." },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Ferretería El Tornillo · Gestión" },
-      { property: "og:description", content: "Catálogo, inventario, precios USD/VES, punto de venta y compras para ferretería." },
+      { title: "Ferretería V&M — Gestión y POS" },
+      { name: "description", content: "Construimos tus sueños · Catálogo, inventario, precios USD/VES, punto de venta y compras para Ferretería V&M." },
+      { name: "author", content: "Ferretería V&M" },
+      { property: "og:title", content: "Ferretería V&M — Gestión y POS" },
+      { property: "og:description", content: "Construimos tus sueños · Catálogo, inventario, precios USD/VES, punto de venta y compras para Ferretería V&M." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/logo-vm.png", type: "image/png" },
+      { rel: "alternate icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
   shellComponent: RootShell,
@@ -121,18 +124,49 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function SessionGate() {
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isLoginRoute = pathname === "/login";
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <p className="text-sm text-muted-foreground">Verificando sesión…</p>
+      </div>
+    );
+  }
+
+  if (isLoginRoute) {
+    if (isAuthenticated && user) {
+      return <Navigate to={user.role === "ADMIN" ? "/" : "/catalogo"} replace />;
+    }
+    return <Outlet />;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <StoreProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
-        <Toaster richColors position="top-right" />
-      </StoreProvider>
+      <AuthProvider>
+        <StoreProvider>
+          <SessionGate />
+          <Toaster richColors position="top-right" />
+        </StoreProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

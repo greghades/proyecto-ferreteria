@@ -24,13 +24,13 @@
 - [x] 2.7 Ejecutar `mvn test` en `backend/` y verificar que todas las pruebas pasen en verde.
 
 ## 3. Frontend: Identidad Ferretería V&M, Login Real y Tasa USD/VES
-- [ ] 3.1 Actualizar tokens de diseño `oklch` en `frontend/src/styles.css` con la paleta **Ferretería V&M** (Naranja V&M `#EA580C`/`#F26B00`, Gris Carbón `#27272A`/`#3F3F46`, fondos `#F4F4F5`/`#FFFFFF`, semánticos verde/ámbar/rojo).
-- [ ] 3.2 Actualizar marca en `frontend/src/routes/__root.tsx` y `frontend/src/components/app/AppShell.tsx` a **Ferretería V&M** (*"Construimos tus sueños"*, título `Ferretería V&M — Gestión y POS`, referencia a `/logo-vm.png` con respaldo visual si el archivo aún no existe).
-- [ ] 3.3 Crear cliente HTTP centralizado `frontend/src/services/api.ts` con soporte JWT (seguro en SSR), manejo de errores tipado y limpieza automática de sesión ante `401`.
-- [ ] 3.4 Crear contexto de autenticación `frontend/src/lib/auth.tsx` (login, logout, hidratación con `/api/auth/me`) y sincronizar el rol/usuario real con `frontend/src/lib/store.tsx`.
-- [ ] 3.5 Crear pantalla de Login `frontend/src/routes/login.tsx` con identidad Ferretería V&M y proteger las rutas privadas para redirigir a `/login` si no hay sesión activa.
-- [ ] 3.6 Actualizar `frontend/src/components/app/AppShell.tsx`:
+- [x] 3.1 Actualizar tokens de diseño `oklch` en `frontend/src/styles.css` con la paleta **Ferretería V&M** (Naranja V&M `#EA580C`/`#F26B00`, Gris Carbón `#27272A`/`#3F3F46`, fondos `#F4F4F5`/`#FFFFFF`, semánticos verde/ámbar/rojo).
+- [x] 3.2 Actualizar marca en `frontend/src/routes/__root.tsx` y `frontend/src/components/app/AppShell.tsx` a **Ferretería V&M** (*"Construimos tus sueños"*, título `Ferretería V&M — Gestión y POS`, referencia a `/logo-vm.png` con respaldo visual si el archivo aún no existe).
+- [x] 3.3 Crear cliente HTTP centralizado `frontend/src/services/api.ts` con soporte JWT (seguro en SSR), manejo de errores tipado y limpieza automática de sesión ante `401`.
+- [x] 3.4 Crear contexto de autenticación `frontend/src/lib/auth.tsx` (login, logout, hidratación con `/api/auth/me`) y sincronizar el rol/usuario real con `frontend/src/lib/store.tsx`.
+- [x] 3.5 Crear pantalla de Login `frontend/src/routes/login.tsx` con identidad Ferretería V&M y proteger las rutas privadas para redirigir a `/login` si no hay sesión activa.
+- [x] 3.6 Actualizar `frontend/src/components/app/AppShell.tsx`:
   - Eliminar el selector de rol de prueba (`Vista Administrador` / `Vista Operador`).
   - Mostrar usuario autenticado, badge de rol y botón "Cerrar sesión".
   - Conectar el indicador de tasa USD/VES y `RateDialog` a los endpoints reales (`GET /current`, `POST /manual` y `POST /sync-bcv`), mostrando controles de edición/sincronización solo a `ADMIN`.
-- [ ] 3.7 Actualizar/agregar pruebas en `frontend/src/test/` y ejecutar `npm test` y `npm run build` en `frontend/` para confirmar compilación limpia sin errores.
+- [x] 3.7 Actualizar/agregar pruebas en `frontend/src/test/` y ejecutar `npm test` y `npm run build` en `frontend/` para confirmar compilación limpia sin errores.

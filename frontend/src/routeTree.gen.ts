@@ -14,6 +14,7 @@ import { Route as CatalogoRouteImport } from './routes/catalogo'
 import { Route as ComprasRouteImport } from './routes/compras'
 import { Route as ImportarRouteImport } from './routes/importar'
 import { Route as InventarioRouteImport } from './routes/inventario'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as PosRouteImport } from './routes/pos'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const InventarioRoute = InventarioRouteImport.update({
   path: '/inventario',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PosRoute = PosRouteImport.update({
   id: '/pos',
   path: '/pos',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/compras': typeof ComprasRoute
   '/importar': typeof ImportarRoute
   '/inventario': typeof InventarioRoute
+  '/login': typeof LoginRoute
   '/pos': typeof PosRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/compras': typeof ComprasRoute
   '/importar': typeof ImportarRoute
   '/inventario': typeof InventarioRoute
+  '/login': typeof LoginRoute
   '/pos': typeof PosRoute
 }
 export interface FileRoutesById {
@@ -70,14 +78,28 @@ export interface FileRoutesById {
   '/compras': typeof ComprasRoute
   '/importar': typeof ImportarRoute
   '/inventario': typeof InventarioRoute
+  '/login': typeof LoginRoute
   '/pos': typeof PosRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/catalogo' | '/compras' | '/importar' | '/inventario' | '/pos'
+    | '/'
+    | '/catalogo'
+    | '/compras'
+    | '/importar'
+    | '/inventario'
+    | '/login'
+    | '/pos'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/catalogo' | '/compras' | '/importar' | '/inventario' | '/pos'
+  to:
+    | '/'
+    | '/catalogo'
+    | '/compras'
+    | '/importar'
+    | '/inventario'
+    | '/login'
+    | '/pos'
   id:
     | '__root__'
     | '/'
@@ -85,6 +107,7 @@ export interface FileRouteTypes {
     | '/compras'
     | '/importar'
     | '/inventario'
+    | '/login'
     | '/pos'
   fileRoutesById: FileRoutesById
 }
@@ -94,6 +117,7 @@ export interface RootRouteChildren {
   ComprasRoute: typeof ComprasRoute
   ImportarRoute: typeof ImportarRoute
   InventarioRoute: typeof InventarioRoute
+  LoginRoute: typeof LoginRoute
   PosRoute: typeof PosRoute
 }
 
@@ -134,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InventarioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pos': {
       id: '/pos'
       path: '/pos'
@@ -150,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComprasRoute: ComprasRoute,
   ImportarRoute: ImportarRoute,
   InventarioRoute: InventarioRoute,
+  LoginRoute: LoginRoute,
   PosRoute: PosRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { useOptionalAuth } from "@/lib/auth";
 
 export type Role = "admin" | "operador";
 export type Product = {
@@ -91,14 +92,21 @@ const Ctx = createContext<Store | null>(null);
 const nowIso = () => { const d = new Date(); const z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<Role>("admin");
-  const [rate, setRate] = useState(247.35);
+  const auth = useOptionalAuth();
+  const [localRole, setLocalRole] = useState<Role>("admin");
+  const [localRate, setLocalRate] = useState(60);
   const [products, setProducts] = useState(initialProducts);
   const [movements, setMovements] = useState(initialMovements);
   const [sales, setSales] = useState(initialSales);
   const [suppliers, setSuppliers] = useState(initialSuppliers);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
-  const user = role === "admin" ? "Administrador" : "Operador";
+  const role: Role = auth?.user ? (auth.user.role === "ADMIN" ? "admin" : "operador") : localRole;
+  const user = auth?.user ? auth.user.fullName : role === "admin" ? "Administrador" : "Operador";
+  const rate = auth?.exchangeRate ? auth.exchangeRate.rateVesPerUsd : localRate;
+  const setRole = (r: Role) => {
+    if (!auth?.user) setLocalRole(r);
+  };
+  const setRate = (r: number) => setLocalRate(r);
 
   const value = useMemo<Store>(() => {
     const addMoves = (items: Omit<Movement, "id" | "date" | "user">[]) =>
