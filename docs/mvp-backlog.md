@@ -4,7 +4,7 @@
 
 | Orden | ID de Cambio (`change-id`) | Módulo / Slice | Depende de | Estado |
 | :---: | :--- | :--- | :--- | :---: |
-| **1** | `01-base-auth-tasas` | Estructura Spring Boot + Flyway, Login JWT (`ADMIN`/`OPERATOR`), `audit_logs` y Tasa USD/VES (BCV + manual). | Ninguno | Pendiente |
+| **1** | `01-base-auth-tasas` | Estructura Spring Boot + Flyway, Login JWT (`ADMIN`/`OPERATOR`), `audit_logs` y Tasa USD/VES (BCV + manual). | Ninguno | Completado |
 | **2** | `02-catalogo-buscador` | Categorías, unidades, `products` (código manual/auto, costo 6 dec, margen 40%, `offer_price_usd`), `product_units` y buscador rápido de mostrador. | `01` | Pendiente |
 | **3** | `03-inventario-movimientos` | `product_stock`, entradas/salidas/ajustes manuales (solo Admin), bloqueo de stock negativo, kardex y alertas de stock bajo. | `02` | Pendiente |
 | **4** | `04-importacion-excel` | Plantilla `.xlsx`/`.csv`, previsualización con validación, omisión de duplicados, "Precio pendiente" y stock inicial auditable. | `03` | Pendiente |
