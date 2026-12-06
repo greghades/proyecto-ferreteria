@@ -424,7 +424,6 @@ public class ProductService {
                 product.getSalePrice(),
                 pricingCalculator.toVes(product.getSalePrice(), rateVesPerUsd),
                 product.getOfferPriceUsd(),
-                pricingCalculator.toVes(product.getOfferPriceUsd(), rateVesPerUsd),
                 pricingCalculator.isPricePending(product.getSalePrice()),
                 product.getMinimumStock(),
                 product.isActive(),

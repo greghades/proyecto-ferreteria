@@ -145,7 +145,7 @@ class CatalogIntegrationTest {
                 .andExpect(jsonPath("$.salePrice").value(1.7284))
                 .andExpect(jsonPath("$.salePriceVes").value(103.704))
                 .andExpect(jsonPath("$.offerPriceUsd").value(1.5))
-                .andExpect(jsonPath("$.offerPriceVes").value(90.0))
+                .andExpect(jsonPath("$.offerPriceVes").doesNotExist())
                 .andExpect(jsonPath("$.pricePending").value(false))
                 .andReturn();
 
@@ -172,6 +172,22 @@ class CatalogIntegrationTest {
                                 }
                                 """.formatted(general.getId(), unidad.getId())))
                 .andExpect(status().isConflict());
+
+        // 2b. Oferta USD mayor o igual al precio regular -> 400 Bad Request
+        mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "categoryId": %d,
+                                  "baseUnitId": %d,
+                                  "code": "BAD-OFFER",
+                                  "name": "Oferta invalida",
+                                  "salePrice": 10.0000,
+                                  "offerPriceUsd": 10.0000
+                                }
+                                """.formatted(general.getId(), unidad.getId())))
+                .andExpect(status().isBadRequest());
 
         // 3. Alta sin código (autogeneración INT-XXXX) y precio pendiente (costo 0)
         MvcResult autoRes = mockMvc.perform(post("/api/products")

@@ -35,7 +35,6 @@ const mockProducts: ProductDto[] = [
     salePrice: 1.7284,
     salePriceVes: 103.704,
     offerPriceUsd: 1.5,
-    offerPriceVes: 90,
     pricePending: false,
     minimumStock: 25,
     active: true,
@@ -59,7 +58,6 @@ const mockProducts: ProductDto[] = [
     salePrice: 0,
     salePriceVes: 0,
     offerPriceUsd: null,
-    offerPriceVes: null,
     pricePending: true,
     minimumStock: 10,
     active: true,
@@ -188,6 +186,11 @@ describe("Catálogo y Buscador Rápido UI", () => {
     });
 
     expect(screen.getByText("Oferta $")).toBeInTheDocument();
+    expect(screen.getByText("Oferta USD")).toBeInTheDocument();
+    expect(screen.getByText("$1.73")).toBeInTheDocument();
+    expect(screen.getByText("$1.50")).toBeInTheDocument();
+    expect(screen.getByText(/103[.,]70/)).toBeInTheDocument();
+    expect(screen.queryByText(/90[.,]00/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Precio pendiente").length).toBeGreaterThanOrEqual(2);
 
     expect(screen.queryByText("Costo USD")).not.toBeInTheDocument();

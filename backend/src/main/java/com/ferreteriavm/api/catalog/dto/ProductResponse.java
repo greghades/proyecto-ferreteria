@@ -20,7 +20,6 @@ public record ProductResponse(
         BigDecimal salePrice,
         BigDecimal salePriceVes,
         BigDecimal offerPriceUsd,
-        BigDecimal offerPriceVes,
         boolean pricePending,
         BigDecimal minimumStock,
         boolean active,

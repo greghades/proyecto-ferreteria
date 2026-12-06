@@ -245,7 +245,6 @@ export type ProductDto = {
   salePrice: number;
   salePriceVes: number | null;
   offerPriceUsd: number | null;
-  offerPriceVes: number | null;
   pricePending: boolean;
   minimumStock: number;
   active: boolean;

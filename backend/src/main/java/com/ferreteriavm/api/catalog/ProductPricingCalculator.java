@@ -1,5 +1,6 @@
 package com.ferreteriavm.api.catalog;
 
+import com.ferreteriavm.api.common.BusinessException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,11 @@ public class ProductPricingCalculator {
         BigDecimal offerPriceUsd = rawOfferPriceUsd != null
                 ? rawOfferPriceUsd.setScale(4, RoundingMode.HALF_UP)
                 : null;
+        if (offerPriceUsd != null
+                && salePrice.compareTo(BigDecimal.ZERO) > 0
+                && offerPriceUsd.compareTo(salePrice) >= 0) {
+            throw new BusinessException("El precio de oferta en divisas debe ser menor al precio de venta regular");
+        }
         BigDecimal minimumStock = rawMinimumStock != null
                 ? rawMinimumStock.setScale(4, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);

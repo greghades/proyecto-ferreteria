@@ -198,6 +198,7 @@ function Catalogo() {
               {isAdmin && <TableHead className="text-right">Costo USD</TableHead>}
               {isAdmin && <TableHead className="text-right">Margen %</TableHead>}
               <TableHead className="text-right">Precio USD</TableHead>
+              <TableHead className="text-right">Oferta USD</TableHead>
               <TableHead className="text-right">Precio VES</TableHead>
               {isAdmin && <TableHead className="text-right">Acciones</TableHead>}
             </TableRow>
@@ -205,22 +206,20 @@ function Catalogo() {
           <TableBody>
             {productsQuery.isLoading && (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 9 : 6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={isAdmin ? 10 : 7} className="py-10 text-center text-muted-foreground">
                   Cargando catálogo…
                 </TableCell>
               </TableRow>
             )}
             {!productsQuery.isLoading &&
               products.map((p) => {
-                const displayUsd = p.offerPriceUsd !== null ? p.offerPriceUsd : p.salePrice;
+                const displayUsd = p.salePrice;
                 const displayVes =
-                  p.offerPriceVes !== null
-                    ? p.offerPriceVes
-                    : p.salePriceVes !== null
-                      ? p.salePriceVes
-                      : currentRate > 0
-                        ? displayUsd * currentRate
-                        : 0;
+                  p.salePriceVes !== null
+                    ? p.salePriceVes
+                    : currentRate > 0
+                      ? p.salePrice * currentRate
+                      : 0;
                 const hasCustomEffectiveMarkup =
                   p.effectiveMarkupPct !== null &&
                   p.markupPct !== null &&
@@ -277,14 +276,16 @@ function Catalogo() {
                       {p.pricePending ? (
                         <span className="text-xs text-muted-foreground">Por definir</span>
                       ) : (
-                        <>
-                          {p.offerPriceUsd !== null && (
-                            <span className="mr-1.5 text-xs text-muted-foreground line-through">
-                              {fmtUsd(p.salePrice)}
-                            </span>
-                          )}
-                          {fmtUsd(displayUsd)}
-                        </>
+                        fmtUsd(displayUsd)
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {p.offerPriceUsd !== null ? (
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          {fmtUsd(p.offerPriceUsd)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -320,7 +321,7 @@ function Catalogo() {
               })}
             {!productsQuery.isLoading && products.length === 0 && (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 9 : 6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={isAdmin ? 10 : 7} className="py-10 text-center text-muted-foreground">
                   {q.trim()
                     ? `Sin resultados para “${q.trim()}”`
                     : "No hay productos que coincidan con los filtros seleccionados."}
@@ -672,6 +673,9 @@ function ProductDialog({
                 />
               )}
             </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Aplica únicamente cuando el cliente paga el 100% en divisas (USD). No modifica el precio en Bs.
+            </p>
           </Field>
         </div>
 
