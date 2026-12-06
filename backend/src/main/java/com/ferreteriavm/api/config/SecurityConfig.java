@@ -3,6 +3,7 @@ package com.ferreteriavm.api.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ferreteriavm.api.common.ApiErrorResponse;
 import com.ferreteriavm.api.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -64,7 +65,9 @@ public class SecurityConfig {
                                                 "No tiene permisos para ejecutar esta acción",
                                                 request.getRequestURI())))
                 .authorizeHttpRequests(
-                        auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                                .requestMatchers("/error").permitAll()
+                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/exchange-rates/manual")
