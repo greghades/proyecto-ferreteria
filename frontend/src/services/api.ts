@@ -141,6 +141,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     throw new ApiError(response.status, message, code);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return (await response.json()) as T;
 }
 
@@ -177,5 +181,197 @@ export function createManualExchangeRate(
 export function syncBcvExchangeRate(): Promise<BcvSyncResult> {
   return apiRequest<BcvSyncResult>("/api/exchange-rates/sync-bcv", {
     method: "POST",
+  });
+}
+
+// --- Catálogo: Categorías, Unidades, Productos y Presentaciones ---
+
+export type CategoryDto = {
+  id: number;
+  name: string;
+  description: string | null;
+};
+
+export type CategoryPayload = {
+  name: string;
+  description?: string | null;
+};
+
+export type UnitDto = {
+  id: number;
+  name: string;
+  abbreviation: string;
+  allowsFraction: boolean;
+};
+
+export type UnitPayload = {
+  name: string;
+  abbreviation: string;
+  allowsFraction: boolean;
+};
+
+export type ProductUnitDto = {
+  id: number;
+  unitId: number;
+  unitName: string;
+  unitAbbreviation: string;
+  conversionFactorToBase: number;
+  canPurchase: boolean;
+  canSell: boolean;
+  allowsFraction: boolean;
+};
+
+export type ProductUnitPayload = {
+  unitId: number;
+  conversionFactorToBase: number;
+  canPurchase?: boolean;
+  canSell?: boolean;
+  allowsFraction?: boolean;
+};
+
+export type ProductDto = {
+  id: number;
+  categoryId: number;
+  categoryName: string;
+  baseUnitId: number;
+  baseUnitName: string;
+  baseUnitAbbreviation: string;
+  baseUnitAllowsFraction: boolean;
+  code: string;
+  name: string;
+  referenceUnitCostBaseUsd: number | null;
+  markupPct: number | null;
+  effectiveMarkupPct: number | null;
+  salePrice: number;
+  salePriceVes: number | null;
+  offerPriceUsd: number | null;
+  offerPriceVes: number | null;
+  pricePending: boolean;
+  minimumStock: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  units: ProductUnitDto[];
+};
+
+export type ProductPayload = {
+  categoryId: number;
+  baseUnitId: number;
+  code?: string | null;
+  name: string;
+  referenceUnitCostBaseUsd?: number | null;
+  markupPct?: number | null;
+  salePrice?: number | null;
+  offerPriceUsd?: number | null;
+  minimumStock?: number | null;
+};
+
+export type ProductSearchParams = {
+  q?: string;
+  categoryId?: number | null;
+  pricePending?: boolean | null;
+  includeInactive?: boolean;
+};
+
+export function fetchCategories(): Promise<CategoryDto[]> {
+  return apiRequest<CategoryDto[]>("/api/categories");
+}
+
+export function createCategory(payload: CategoryPayload): Promise<CategoryDto> {
+  return apiRequest<CategoryDto>("/api/categories", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateCategory(id: number, payload: CategoryPayload): Promise<CategoryDto> {
+  return apiRequest<CategoryDto>(`/api/categories/${id}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function fetchUnits(): Promise<UnitDto[]> {
+  return apiRequest<UnitDto[]>("/api/units");
+}
+
+export function createUnit(payload: UnitPayload): Promise<UnitDto> {
+  return apiRequest<UnitDto>("/api/units", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateUnit(id: number, payload: UnitPayload): Promise<UnitDto> {
+  return apiRequest<UnitDto>(`/api/units/${id}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function fetchProducts(params: ProductSearchParams = {}): Promise<ProductDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.categoryId !== undefined && params.categoryId !== null) {
+    search.set("categoryId", String(params.categoryId));
+  }
+  if (params.pricePending !== undefined && params.pricePending !== null) {
+    search.set("pricePending", String(params.pricePending));
+  }
+  if (params.includeInactive) {
+    search.set("includeInactive", "true");
+  }
+  const query = search.toString();
+  return apiRequest<ProductDto[]>(query ? `/api/products?${query}` : "/api/products");
+}
+
+export function fetchProduct(id: number): Promise<ProductDto> {
+  return apiRequest<ProductDto>(`/api/products/${id}`);
+}
+
+export function createProduct(payload: ProductPayload): Promise<ProductDto> {
+  return apiRequest<ProductDto>("/api/products", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateProduct(id: number, payload: ProductPayload): Promise<ProductDto> {
+  return apiRequest<ProductDto>(`/api/products/${id}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function updateProductStatus(id: number, isActive: boolean): Promise<ProductDto> {
+  return apiRequest<ProductDto>(`/api/products/${id}/status`, {
+    method: "PATCH",
+    body: { isActive },
+  });
+}
+
+export function addProductUnit(productId: number, payload: ProductUnitPayload): Promise<ProductDto> {
+  return apiRequest<ProductDto>(`/api/products/${productId}/units`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateProductUnit(
+  productId: number,
+  productUnitId: number,
+  payload: ProductUnitPayload,
+): Promise<ProductDto> {
+  return apiRequest<ProductDto>(`/api/products/${productId}/units/${productUnitId}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function deleteProductUnit(productId: number, productUnitId: number): Promise<void> {
+  return apiRequest<void>(`/api/products/${productId}/units/${productUnitId}`, {
+    method: "DELETE",
   });
 }
