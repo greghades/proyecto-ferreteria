@@ -32,7 +32,7 @@ El sistema maneja usuarios individuales con trazabilidad de operaciones y **dos 
 ## 3. Catálogo, Códigos y Precios
 - **Códigos (`products.code`):** Único. Permite ingreso manual (código de fabricante) o autogeneración interna si se deja vacío.
 - **Costos y Márgenes:** Costo de referencia en USD + margen individual por producto (`markup_pct`, por defecto 40% según Excel actual) + soporte para precio manual (calcula margen efectivo sin sobrescribir el margen configurado).
-- **Precio Oferta Divisas (`offer_price_usd`) :** Campo opcional para importar la columna `oferta $` del Excel y sugerir automáticamente el precio en divisas cuando el cliente paga en USD.
+- **Precio Oferta Divisas (`offer_price_usd`):** Campo opcional (`< sale_price`) para sugerir el precio promocional únicamente cuando el cliente paga la totalidad de la venta en divisas (100% USD). En catálogo y en bolívares (`VES`) siempre se mantiene el precio regular fijado (`sale_price`).
 - **Presentaciones (`product_units`):** Conversiones fijas configurables por producto. Validar `allows_fraction` antes de aceptar decimales.
 
 ## 4. Inventario (Cero Stock Negativo)
@@ -52,7 +52,7 @@ El sistema maneja usuarios individuales con trazabilidad de operaciones y **dos 
 - **Ventas a Crédito (`CREDIT` / CxC) — Moneda Única estricta:** Toda cuenta por cobrar se fija en **100% USD** o **100% VES**. **Nunca se mezclan monedas** en un crédito ni en sus abonos (`customer_payments.currency` debe coincidir con `accounts_receivable.currency`).
 - **Métodos de pago:** `Zelle`, `Binance`, `Efectivo USD`, `Punto de Venta`, `Transferencia VES`, `Efectivo VES`.
 - **Descuento en divisas / Negociación:**
-  - Si la venta de contado se paga **100% en USD**, el sistema sugiere automáticamente `offer_price_usd` (si el producto lo tiene) `[SUPUESTO A VALIDAR]`. En pagos mixtos aplica precio regular BCV.
+  - Si la venta de contado se paga **100% en USD**, el sistema sugiere/aplica `offer_price_usd` (si el producto lo tiene). En pagos en `VES` o pagos mixtos (`MIXED`, ej. USD + VES) aplica obligatoriamente el precio regular `sale_price` (y su conversión a tasa BCV).
   - Cualquier descuento manual adicional o precio negociado por línea es **exclusivo del `ADMIN`** (el `OPERATOR` no puede alterar precios) y queda registrado históricamente sin modificar el catálogo.
 - **Anulación:** Exclusiva del `ADMIN` con motivo obligatorio (bloqueada si tiene abonos/pagos que requieran reversión); devuelve stock con movimiento `ENTRY`.
 - **Comprobante y Caja:** Comprobante interno no fiscal imprimible desde el navegador (desglosando los métodos de pago recibidos) + Resumen Diario de Caja por moneda y método de pago (incluyendo cobranzas recibidas).
