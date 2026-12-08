@@ -37,10 +37,11 @@ public class ProductController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Boolean pricePending,
+            @RequestParam(required = false) Boolean lowStock,
             @RequestParam(defaultValue = "false") boolean includeInactive,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         return productService.listProducts(
-                q, categoryId, pricePending, includeInactive, isAdmin(currentUser));
+                q, categoryId, pricePending, lowStock, includeInactive, isAdmin(currentUser));
     }
 
     @GetMapping("/{id}")

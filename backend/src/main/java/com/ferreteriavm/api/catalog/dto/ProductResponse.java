@@ -22,6 +22,8 @@ public record ProductResponse(
         BigDecimal offerPriceUsd,
         boolean pricePending,
         BigDecimal minimumStock,
+        BigDecimal currentStock,
+        boolean lowStock,
         boolean active,
         Instant createdAt,
         Instant updatedAt,

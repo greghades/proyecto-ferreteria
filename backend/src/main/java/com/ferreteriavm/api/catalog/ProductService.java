@@ -12,6 +12,9 @@ import com.ferreteriavm.api.common.DuplicateResourceException;
 import com.ferreteriavm.api.common.ResourceNotFoundException;
 import com.ferreteriavm.api.exchangerate.ExchangeRate;
 import com.ferreteriavm.api.exchangerate.ExchangeRateRepository;
+import com.ferreteriavm.api.inventory.InventoryService;
+import com.ferreteriavm.api.inventory.ProductStock;
+import com.ferreteriavm.api.inventory.ProductStockRepository;
 import com.ferreteriavm.api.security.AuthenticatedUser;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -38,6 +41,8 @@ public class ProductService {
     private final ProductUnitRepository productUnitRepository;
     private final ExchangeRateRepository exchangeRateRepository;
     private final ProductPricingCalculator pricingCalculator;
+    private final ProductStockRepository productStockRepository;
+    private final InventoryService inventoryService;
     private final AuditService auditService;
 
     @PersistenceContext
@@ -50,6 +55,8 @@ public class ProductService {
             ProductUnitRepository productUnitRepository,
             ExchangeRateRepository exchangeRateRepository,
             ProductPricingCalculator pricingCalculator,
+            ProductStockRepository productStockRepository,
+            InventoryService inventoryService,
             AuditService auditService) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -57,6 +64,8 @@ public class ProductService {
         this.productUnitRepository = productUnitRepository;
         this.exchangeRateRepository = exchangeRateRepository;
         this.pricingCalculator = pricingCalculator;
+        this.productStockRepository = productStockRepository;
+        this.inventoryService = inventoryService;
         this.auditService = auditService;
     }
 
@@ -65,6 +74,7 @@ public class ProductService {
             String q,
             Long categoryId,
             Boolean pricePending,
+            Boolean lowStock,
             boolean includeInactive,
             boolean includeCostDetails) {
         Specification<Product> spec = (root, query, cb) -> {
@@ -81,6 +91,15 @@ public class ProductService {
                 } else {
                     predicates.add(cb.greaterThan(root.get("salePrice"), BigDecimal.ZERO));
                 }
+            }
+            if (Boolean.TRUE.equals(lowStock)) {
+                var subquery = query.subquery(BigDecimal.class);
+                var stockRoot = subquery.from(ProductStock.class);
+                subquery.select(stockRoot.get("quantityBase"))
+                        .where(cb.equal(stockRoot.get("product").get("id"), root.get("id")));
+                predicates.add(cb.lessThanOrEqualTo(
+                        cb.coalesce(subquery, BigDecimal.ZERO),
+                        root.get("minimumStock")));
             }
             if (q != null && !q.isBlank()) {
                 String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
@@ -100,12 +119,19 @@ public class ProductService {
         Map<Long, List<ProductUnit>> unitsByProductId =
                 productUnitRepository.findByProductIdInOrderByIdAsc(productIds).stream()
                         .collect(Collectors.groupingBy(pu -> pu.getProduct().getId()));
+        Map<Long, BigDecimal> stockByProductId =
+                productStockRepository.findByProductIdIn(productIds).stream()
+                        .collect(Collectors.toMap(
+                                ps -> ps.getProduct().getId(),
+                                ProductStock::getQuantityBase));
 
         BigDecimal rateVesPerUsd = getCurrentRateVesPerUsd();
+        BigDecimal zeroStock = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
         return products.stream()
                 .map(p -> toResponse(
                         p,
                         unitsByProductId.getOrDefault(p.getId(), List.of()),
+                        stockByProductId.getOrDefault(p.getId(), zeroStock),
                         rateVesPerUsd,
                         includeCostDetails))
                 .toList();
@@ -116,7 +142,7 @@ public class ProductService {
         Product product = findProductOrThrow(id);
         List<ProductUnit> units = productUnitRepository.findByProductIdOrderByIdAsc(id);
         BigDecimal rateVesPerUsd = getCurrentRateVesPerUsd();
-        return toResponse(product, units, rateVesPerUsd, includeCostDetails);
+        return toResponse(product, units, getCurrentStock(id), rateVesPerUsd, includeCostDetails);
     }
 
     @Transactional
@@ -143,6 +169,8 @@ public class ProductService {
                 pricing.offerPriceUsd(),
                 pricing.minimumStock()));
 
+        ProductStock initialStock = inventoryService.initializeZeroStock(saved);
+
         auditService.log(
                 currentUser.getId(),
                 "PRODUCT",
@@ -152,7 +180,7 @@ public class ProductService {
                 auditSnapshot(saved),
                 "Creación de producto en catálogo");
 
-        return toResponse(saved, List.of(), getCurrentRateVesPerUsd(), true);
+        return toResponse(saved, List.of(), initialStock.getQuantityBase(), getCurrentRateVesPerUsd(), true);
     }
 
     @Transactional
@@ -195,7 +223,7 @@ public class ProductService {
                 "Actualización de producto / precios en catálogo");
 
         List<ProductUnit> units = productUnitRepository.findByProductIdOrderByIdAsc(saved.getId());
-        return toResponse(saved, units, getCurrentRateVesPerUsd(), true);
+        return toResponse(saved, units, getCurrentStock(saved.getId()), getCurrentRateVesPerUsd(), true);
     }
 
     @Transactional
@@ -216,7 +244,7 @@ public class ProductService {
                 saved.isActive() ? "Activación de producto" : "Desactivación de producto");
 
         List<ProductUnit> units = productUnitRepository.findByProductIdOrderByIdAsc(saved.getId());
-        return toResponse(saved, units, getCurrentRateVesPerUsd(), true);
+        return toResponse(saved, units, getCurrentStock(saved.getId()), getCurrentRateVesPerUsd(), true);
     }
 
     @Transactional
@@ -256,7 +284,7 @@ public class ProductService {
                 "Alta de presentación en producto");
 
         List<ProductUnit> units = productUnitRepository.findByProductIdOrderByIdAsc(productId);
-        return toResponse(product, units, getCurrentRateVesPerUsd(), true);
+        return toResponse(product, units, getCurrentStock(productId), getCurrentRateVesPerUsd(), true);
     }
 
     @Transactional
@@ -307,7 +335,7 @@ public class ProductService {
                 "Actualización de presentación en producto");
 
         List<ProductUnit> units = productUnitRepository.findByProductIdOrderByIdAsc(productId);
-        return toResponse(product, units, getCurrentRateVesPerUsd(), true);
+        return toResponse(product, units, getCurrentStock(productId), getCurrentRateVesPerUsd(), true);
     }
 
     @Transactional
@@ -396,9 +424,17 @@ public class ProductService {
                 .orElseThrow(() -> new BusinessException("No hay una tasa de cambio USD/VES registrada"));
     }
 
+    private BigDecimal getCurrentStock(Long productId) {
+        return productStockRepository
+                .findByProductId(productId)
+                .map(ProductStock::getQuantityBase)
+                .orElse(BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
+    }
+
     private ProductResponse toResponse(
             Product product,
             List<ProductUnit> units,
+            BigDecimal currentStock,
             BigDecimal rateVesPerUsd,
             boolean includeCostDetails) {
         BigDecimal cost = includeCostDetails ? product.getReferenceUnitCostBaseUsd() : null;
@@ -407,6 +443,10 @@ public class ProductService {
                 ? pricingCalculator.calculateEffectiveMarkupPct(
                         product.getReferenceUnitCostBaseUsd(), product.getSalePrice())
                 : null;
+        BigDecimal normalizedStock = currentStock != null
+                ? currentStock.setScale(4, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+        boolean lowStock = normalizedStock.compareTo(product.getMinimumStock()) <= 0;
 
         return new ProductResponse(
                 product.getId(),
@@ -426,6 +466,8 @@ public class ProductService {
                 product.getOfferPriceUsd(),
                 pricingCalculator.isPricePending(product.getSalePrice()),
                 product.getMinimumStock(),
+                normalizedStock,
+                lowStock,
                 product.isActive(),
                 product.getCreatedAt(),
                 product.getUpdatedAt(),

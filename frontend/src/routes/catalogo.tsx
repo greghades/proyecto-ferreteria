@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, Power, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, Power, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader, meta } from "@/components/app/AppShell";
+import { StockBadge } from "@/components/app/StockBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -63,6 +64,7 @@ function Catalogo() {
   const [q, setQ] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [onlyPricePending, setOnlyPricePending] = useState(false);
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
 
   const [editingProduct, setEditingProduct] = useState<{ product: ProductDto | null; isNew: boolean } | null>(null);
@@ -85,6 +87,7 @@ function Catalogo() {
         q: q.trim(),
         categoryId: selectedCategoryId,
         pricePending: onlyPricePending ? true : null,
+        lowStock: onlyLowStock ? true : null,
         includeInactive: isAdmin ? includeInactive : false,
         rateId: exchangeRate?.id ?? null,
       },
@@ -94,6 +97,7 @@ function Catalogo() {
         q: q.trim(),
         categoryId: selectedCategoryId,
         pricePending: onlyPricePending ? true : null,
+        lowStock: onlyLowStock ? true : null,
         includeInactive: isAdmin ? includeInactive : false,
       }),
   });
@@ -155,6 +159,14 @@ function Catalogo() {
             <Tag className="size-3.5" />
             Precio pendiente
           </Button>
+          <Button
+            size="sm"
+            variant={onlyLowStock ? "default" : "outline"}
+            onClick={() => setOnlyLowStock((prev) => !prev)}
+          >
+            <AlertTriangle className="size-3.5" />
+            Stock bajo
+          </Button>
           {isAdmin && (
             <Button
               size="sm"
@@ -195,6 +207,7 @@ function Catalogo() {
               <TableHead>Nombre</TableHead>
               <TableHead>Categoría</TableHead>
               <TableHead>Unidad</TableHead>
+              <TableHead>Existencia</TableHead>
               {isAdmin && <TableHead className="text-right">Costo USD</TableHead>}
               {isAdmin && <TableHead className="text-right">Margen %</TableHead>}
               <TableHead className="text-right">Precio USD</TableHead>
@@ -206,7 +219,7 @@ function Catalogo() {
           <TableBody>
             {productsQuery.isLoading && (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 10 : 7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={isAdmin ? 11 : 8} className="py-10 text-center text-muted-foreground">
                   Cargando catálogo…
                 </TableCell>
               </TableRow>
@@ -257,6 +270,13 @@ function Catalogo() {
                     </TableCell>
                     <TableCell className="text-muted-foreground">{p.categoryName}</TableCell>
                     <TableCell className="text-muted-foreground">{p.baseUnitAbbreviation}</TableCell>
+                    <TableCell>
+                      <StockBadge
+                        currentStock={p.currentStock}
+                        minimumStock={p.minimumStock}
+                        unitAbbreviation={p.baseUnitAbbreviation}
+                      />
+                    </TableCell>
                     {isAdmin && (
                       <TableCell className="text-right tabular-nums text-muted-foreground">
                         {fmtCostUsd(p.referenceUnitCostBaseUsd)}
@@ -321,7 +341,7 @@ function Catalogo() {
               })}
             {!productsQuery.isLoading && products.length === 0 && (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 10 : 7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={isAdmin ? 11 : 8} className="py-10 text-center text-muted-foreground">
                   {q.trim()
                     ? `Sin resultados para “${q.trim()}”`
                     : "No hay productos que coincidan con los filtros seleccionados."}

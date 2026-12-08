@@ -82,6 +82,8 @@ public class SecurityConfig {
                                 .hasRole("ADMIN")
                                 .requestMatchers(HttpMethod.DELETE, "/api/products/**")
                                 .hasRole("ADMIN")
+                                .requestMatchers("/api/inventory/**")
+                                .hasRole("ADMIN")
                                 .requestMatchers("/api/**").authenticated()
                                 .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

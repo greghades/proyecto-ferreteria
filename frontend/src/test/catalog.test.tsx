@@ -37,6 +37,8 @@ const mockProducts: ProductDto[] = [
     offerPriceUsd: 1.5,
     pricePending: false,
     minimumStock: 25,
+    currentStock: 40,
+    lowStock: false,
     active: true,
     createdAt: "2026-12-06T12:00:00Z",
     updatedAt: "2026-12-06T12:00:00Z",
@@ -60,6 +62,8 @@ const mockProducts: ProductDto[] = [
     offerPriceUsd: null,
     pricePending: true,
     minimumStock: 10,
+    currentStock: 0,
+    lowStock: true,
     active: true,
     createdAt: "2026-12-06T12:00:00Z",
     updatedAt: "2026-12-06T12:00:00Z",
@@ -121,10 +125,12 @@ function createCatalogFetchMock(role: "ADMIN" | "OPERATOR") {
       const q = parsed.searchParams.get("q")?.toLowerCase() ?? "";
       const categoryId = parsed.searchParams.get("categoryId");
       const pricePending = parsed.searchParams.get("pricePending");
+      const lowStock = parsed.searchParams.get("lowStock");
 
       const filtered = projectedProducts.filter((p) => {
         if (categoryId && p.categoryId !== Number(categoryId)) return false;
         if (pricePending === "true" && !p.pricePending) return false;
+        if (lowStock === "true" && !p.lowStock) return false;
         if (q && !p.code.toLowerCase().includes(q) && !p.name.toLowerCase().includes(q)) return false;
         return true;
       });
@@ -187,6 +193,9 @@ describe("Catálogo y Buscador Rápido UI", () => {
 
     expect(screen.getByText("Oferta $")).toBeInTheDocument();
     expect(screen.getByText("Oferta USD")).toBeInTheDocument();
+    expect(screen.getByText("Existencia")).toBeInTheDocument();
+    expect(screen.getByText("40 m")).toBeInTheDocument();
+    expect(screen.getByText("0 UND")).toBeInTheDocument();
     expect(screen.getByText("$1.73")).toBeInTheDocument();
     expect(screen.getByText("$1.50")).toBeInTheDocument();
     expect(screen.getByText(/103[.,]70/)).toBeInTheDocument();
@@ -217,6 +226,17 @@ describe("Catálogo y Buscador Rápido UI", () => {
 
     const productCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/products"));
     expect(productCalls.some(([u]) => String(u).includes("q=ALGX800"))).toBe(true);
+
+    fireEvent.change(searchInput, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /Stock bajo/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Tornillo sin precio")).toBeInTheDocument();
+      expect(screen.queryByText("Cable THW #12")).not.toBeInTheDocument();
+    });
+
+    const lowStockCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("lowStock=true"));
+    expect(lowStockCalls.length).toBeGreaterThanOrEqual(1);
   });
 
   it("muestra columnas de costo/margen y modal sin campo Stock inicial para ADMIN", async () => {

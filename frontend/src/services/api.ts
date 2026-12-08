@@ -247,6 +247,8 @@ export type ProductDto = {
   offerPriceUsd: number | null;
   pricePending: boolean;
   minimumStock: number;
+  currentStock: number;
+  lowStock: boolean;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -269,6 +271,7 @@ export type ProductSearchParams = {
   q?: string;
   categoryId?: number | null;
   pricePending?: boolean | null;
+  lowStock?: boolean | null;
   includeInactive?: boolean;
 };
 
@@ -318,6 +321,9 @@ export function fetchProducts(params: ProductSearchParams = {}): Promise<Product
   }
   if (params.pricePending !== undefined && params.pricePending !== null) {
     search.set("pricePending", String(params.pricePending));
+  }
+  if (params.lowStock !== undefined && params.lowStock !== null) {
+    search.set("lowStock", String(params.lowStock));
   }
   if (params.includeInactive) {
     search.set("includeInactive", "true");
@@ -373,4 +379,98 @@ export function deleteProductUnit(productId: number, productUnitId: number): Pro
   return apiRequest<void>(`/api/products/${productId}/units/${productUnitId}`, {
     method: "DELETE",
   });
+}
+
+// --- Inventario: Existencias, Movimientos Manuales, Kardex y Alertas ---
+
+export type InventoryMovementType = "ENTRY" | "EXIT" | "ADJUSTMENT";
+
+export type InventoryReferenceType = "SALE" | "PURCHASE" | "EXCEL_IMPORT" | "MANUAL" | "CANCELLATION";
+
+export type InventoryMovementDto = {
+  id: number;
+  productId: number;
+  productCode: string;
+  productName: string;
+  baseUnitAbbreviation: string;
+  movementType: InventoryMovementType;
+  referenceType: InventoryReferenceType;
+  referenceId: number | null;
+  quantityBaseSigned: number;
+  quantityBefore: number;
+  quantityAfter: number;
+  reason: string;
+  userId: number;
+  userFullName: string;
+  occurredAt: string;
+};
+
+export type ManualMovementPayload = {
+  productId: number;
+  movementType: InventoryMovementType;
+  productUnitId?: number | null;
+  quantity: number;
+  reason: string;
+  note?: string | null;
+};
+
+export type LowStockAlertDto = {
+  productId: number;
+  productCode: string;
+  productName: string;
+  categoryName: string;
+  baseUnitAbbreviation: string;
+  currentStock: number;
+  minimumStock: number;
+  outOfStock: boolean;
+};
+
+export type InventoryMovementSearchParams = {
+  q?: string;
+  productId?: number | null;
+  movementType?: InventoryMovementType | null;
+  referenceType?: InventoryReferenceType | null;
+  from?: string | null;
+  to?: string | null;
+};
+
+export function fetchInventoryMovements(
+  params: InventoryMovementSearchParams = {},
+): Promise<InventoryMovementDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.productId !== undefined && params.productId !== null) {
+    search.set("productId", String(params.productId));
+  }
+  if (params.movementType) {
+    search.set("movementType", params.movementType);
+  }
+  if (params.referenceType) {
+    search.set("referenceType", params.referenceType);
+  }
+  if (params.from) {
+    search.set("from", params.from);
+  }
+  if (params.to) {
+    search.set("to", params.to);
+  }
+  const query = search.toString();
+  return apiRequest<InventoryMovementDto[]>(
+    query ? `/api/inventory/movements?${query}` : "/api/inventory/movements",
+  );
+}
+
+export function createInventoryMovement(
+  payload: ManualMovementPayload,
+): Promise<InventoryMovementDto> {
+  return apiRequest<InventoryMovementDto>("/api/inventory/movements", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function fetchLowStockAlerts(): Promise<LowStockAlertDto[]> {
+  return apiRequest<LowStockAlertDto[]>("/api/inventory/low-stock");
 }

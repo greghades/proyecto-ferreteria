@@ -284,8 +284,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 export function AdminOnly({ children }: { children: ReactNode }) {
-  const { role } = useStore();
-  if (role === "admin") return <>{children}</>;
+  const auth = useOptionalAuth();
+  if (auth?.isLoading) return null;
+  if (auth?.user?.role === "ADMIN") return <>{children}</>;
   return (
     <div className="mx-auto mt-20 max-w-md rounded-lg border bg-card p-8 text-center">
       <ShieldCheck className="mx-auto size-10 text-muted-foreground" />

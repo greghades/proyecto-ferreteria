@@ -147,6 +147,8 @@ class CatalogIntegrationTest {
                 .andExpect(jsonPath("$.offerPriceUsd").value(1.5))
                 .andExpect(jsonPath("$.offerPriceVes").doesNotExist())
                 .andExpect(jsonPath("$.pricePending").value(false))
+                .andExpect(jsonPath("$.currentStock").value(0.0))
+                .andExpect(jsonPath("$.lowStock").value(true))
                 .andReturn();
 
         long cableId = objectMapper
@@ -287,13 +289,23 @@ class CatalogIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].code").value("ALGX800"))
                 .andExpect(jsonPath("$[0].salePrice").value(1.7284))
+                .andExpect(jsonPath("$[0].currentStock").value(0.0))
+                .andExpect(jsonPath("$[0].lowStock").value(true))
                 .andExpect(jsonPath("$[0].referenceUnitCostBaseUsd").value(nullValue()))
                 .andExpect(jsonPath("$[0].markupPct").value(nullValue()))
                 .andExpect(jsonPath("$[0].effectiveMarkupPct").value(nullValue()));
 
+        mockMvc.perform(get("/api/products?lowStock=true")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + operatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].code", hasItem("ALGX800")))
+                .andExpect(jsonPath("$[0].referenceUnitCostBaseUsd").value(nullValue()));
+
         mockMvc.perform(get("/api/products/" + cableId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + operatorToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentStock").value(0.0))
+                .andExpect(jsonPath("$.lowStock").value(true))
                 .andExpect(jsonPath("$.referenceUnitCostBaseUsd").value(nullValue()))
                 .andExpect(jsonPath("$.markupPct").value(nullValue()))
                 .andExpect(jsonPath("$.effectiveMarkupPct").value(nullValue()));
