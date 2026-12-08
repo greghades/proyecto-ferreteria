@@ -264,7 +264,7 @@ describe("Inventario y Kardex UI", () => {
     expect(invCalls).toHaveLength(0);
   });
 
-  it("carga alertas y kardex reales para ADMIN sin referencias a calibración por peso", async () => {
+  it("mantiene alertas colapsadas por defecto y permite desplegar, filtrar y seleccionar hacia el formulario", async () => {
     renderInventarioWithRole("ADMIN");
 
     await waitFor(() => {
@@ -273,24 +273,66 @@ describe("Inventario y Kardex UI", () => {
     });
 
     expect(document.body.textContent?.toLowerCase()).not.toContain("calibraci");
+
+    // Colapsado por defecto: no aparece el buscador interno de alertas ni los ítems individuales
+    expect(screen.queryByLabelText("Buscar en alertas de stock")).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 \/ mín 15 m/i)).not.toBeInTheDocument();
+
+    // Desplegar alertas
+    fireEvent.click(screen.getByRole("button", { name: /Ver alertas \(2\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Buscar en alertas de stock")).toBeInTheDocument();
+    });
+
+    // Filtrar solo Agotados (0)
+    fireEvent.click(screen.getByRole("button", { name: /^Agotados \(1\)$/i }));
+    expect(screen.getByText(/0 \/ mín 15 m/i)).toBeInTheDocument();
+    expect(screen.queryByText(/5 \/ mín 20 UND/i)).not.toBeInTheDocument();
+
+    // Buscar por texto en alertas y hacer clic para cargar producto en el formulario
+    fireEvent.change(screen.getByLabelText("Buscar en alertas de stock"), {
+      target: { value: "Duplex" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /INV-02.*Cable Duplex/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Cambiar producto")).toBeInTheDocument();
+    });
+    expect(screen.queryByLabelText("Buscar producto")).not.toBeInTheDocument();
   });
 
-  it("bloquea preventivamente stock negativo y decimales no permitidos en UND", async () => {
+  it("busca producto por caja de texto, permite cambiarlo y bloquea stock negativo y decimales en UND", async () => {
     const fetchMock = renderInventarioWithRole("ADMIN");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Buscar producto")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByLabelText("Buscar producto");
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, { target: { value: "INV-01" } });
 
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /INV-01/i })).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText("Producto"), { target: { value: "10" } });
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("option", { name: /INV-01/i }));
 
+    await waitFor(() => {
+      expect(screen.getByLabelText("Cambiar producto")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1.5" } });
     expect(screen.getByRole("alert")).toHaveTextContent(/no admite cantidades fraccionadas/i);
 
     fireEvent.click(screen.getByRole("button", { name: /^Salida$/i }));
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "8" } });
-
     expect(screen.getByRole("alert")).toHaveTextContent(/no puede quedar negativo/i);
+
+    // Botón Cambiar vuelve a mostrar la caja de búsqueda
+    fireEvent.click(screen.getByLabelText("Cambiar producto"));
+    expect(screen.getByLabelText("Buscar producto")).toBeInTheDocument();
 
     const postCalls = fetchMock.mock.calls.filter(
       ([u, init]) => String(u).includes("/api/inventory/movements") && init?.method === "POST",
@@ -298,14 +340,27 @@ describe("Inventario y Kardex UI", () => {
     expect(postCalls).toHaveLength(0);
   });
 
-  it("registra entrada manual válida y refresca Kardex y alertas", async () => {
+  it("registra entrada manual válida seleccionando producto con Enter en el buscador y refresca Kardex", async () => {
     renderInventarioWithRole("ADMIN");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Buscar producto")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByLabelText("Buscar producto");
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, { target: { value: "Tornillo" } });
 
     await waitFor(() => {
       expect(screen.getByRole("option", { name: /INV-01/i })).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText("Producto"), { target: { value: "10" } });
+    fireEvent.keyDown(searchInput, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Cambiar producto")).toBeInTheDocument();
+    });
+
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "25" } });
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Conteo físico" } });
 
