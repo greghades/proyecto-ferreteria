@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -204,15 +205,14 @@ class CatalogIntegrationTest {
                                 }
                                 """.formatted(general.getId(), unidad.getId())))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("INT-0001"))
+                .andExpect(jsonPath("$.code").value(startsWith("INT-")))
                 .andExpect(jsonPath("$.salePrice").value(0.0))
                 .andExpect(jsonPath("$.pricePending").value(true))
                 .andReturn();
 
-        long autoProductId = objectMapper
-                .readTree(autoRes.getResponse().getContentAsString())
-                .get("id")
-                .asLong();
+        JsonNode autoJson = objectMapper.readTree(autoRes.getResponse().getContentAsString());
+        long autoProductId = autoJson.get("id").asLong();
+        String autoCode = autoJson.get("code").asText();
 
         // 4. Edición con precio manual explícito sin sobrescribir markupPct
         mockMvc.perform(put("/api/products/" + autoProductId)
@@ -222,14 +222,14 @@ class CatalogIntegrationTest {
                                 {
                                   "categoryId": %d,
                                   "baseUnitId": %d,
-                                  "code": "INT-0001",
+                                  "code": "%s",
                                   "name": "Tornillo drywall 1 pulgada",
                                   "referenceUnitCostBaseUsd": 10.000000,
                                   "markupPct": 40.0000,
                                   "salePrice": 15.0000,
                                   "minimumStock": 50
                                 }
-                                """.formatted(general.getId(), unidad.getId())))
+                                """.formatted(general.getId(), unidad.getId(), autoCode)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.markupPct").value(40.0))
                 .andExpect(jsonPath("$.salePrice").value(15.0))

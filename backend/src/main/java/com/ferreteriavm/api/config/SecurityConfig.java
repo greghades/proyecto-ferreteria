@@ -84,6 +84,8 @@ public class SecurityConfig {
                                 .hasRole("ADMIN")
                                 .requestMatchers("/api/inventory/**")
                                 .hasRole("ADMIN")
+                                .requestMatchers("/api/imports/**")
+                                .hasRole("ADMIN")
                                 .requestMatchers("/api/**").authenticated()
                                 .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
