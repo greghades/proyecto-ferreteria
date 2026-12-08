@@ -237,11 +237,17 @@ function Importar() {
               <p className="font-medium text-foreground">Reglas de importación segura:</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
                 <li>
-                  Soporta la plantilla oficial (<code>codigo</code>, <code>nombre</code>,{" "}
-                  <code>categoria</code>, <code>unidad_base</code>, <code>costo_usd</code>,{" "}
-                  <code>margen_pct</code>, <code>precio_venta_usd</code>, <code>oferta_usd</code>,{" "}
-                  <code>stock_inicial</code>, <code>stock_minimo</code>) y la pestaña{" "}
-                  <code>ventas</code> del Excel actual.
+                  Plantilla reducida del cliente (hoja <code>ventas</code>):{" "}
+                  <code>codigo</code>, <code>Productos</code>, <code>compra</code>,{" "}
+                  <code>oferta $</code>, <code>venta bcv</code> (también soporta columnas
+                  opcionales como <code>categoria</code>, <code>unidad_base</code>,{" "}
+                  <code>margen_pct</code>, <code>stock_inicial</code> y{" "}
+                  <code>stock_minimo</code>).
+                </li>
+                <li>
+                  Si <code>oferta $</code> es mayor o igual que <code>venta bcv</code> (o el
+                  precio regular está pendiente), el producto se importa igual omitiendo la oferta
+                  con un aviso.
                 </li>
                 <li>
                   Solo crea productos nuevos: los códigos existentes (o productos sin código con
@@ -388,7 +394,20 @@ function Importar() {
                       {fmtQty(row.initialStock)}
                     </TableCell>
                     <TableCell className="max-w-56 text-xs text-muted-foreground">
-                      {row.messages.join(" · ") || "—"}
+                      {row.messages.length === 0
+                        ? "—"
+                        : row.messages.map((msg, i) => (
+                            <span
+                              key={i}
+                              className={
+                                msg.startsWith("Aviso:")
+                                  ? "block font-medium text-amber-700 dark:text-amber-300"
+                                  : "block"
+                              }
+                            >
+                              {msg}
+                            </span>
+                          ))}
                     </TableCell>
                   </TableRow>
                 ))}

@@ -497,11 +497,26 @@ public class ExcelImportService {
         PricingResult pricing = null;
         if (errors.isEmpty()) {
             try {
-                pricing = pricingCalculator.calculate(
-                        costUsd, markupPct, manualSalePrice, offerUsd, resolvedMinStock);
-                if (offerUsd != null && pricingCalculator.isPricePending(pricing.salePrice())) {
-                    errors.add("No se puede fijar oferta USD cuando el precio de venta está pendiente");
+                PricingResult basePricing = pricingCalculator.calculate(
+                        costUsd, markupPct, manualSalePrice, null, resolvedMinStock);
+                BigDecimal effectiveOfferUsd = offerUsd;
+                if (effectiveOfferUsd != null) {
+                    if (pricingCalculator.isPricePending(basePricing.salePrice())) {
+                        notes.add("Aviso: oferta $ omitida porque el precio de venta está pendiente");
+                        effectiveOfferUsd = null;
+                    } else if (effectiveOfferUsd.compareTo(basePricing.salePrice()) >= 0) {
+                        notes.add("Aviso: oferta $ ("
+                                + effectiveOfferUsd.stripTrailingZeros().toPlainString()
+                                + ") omitida porque es mayor o igual al precio de venta ("
+                                + basePricing.salePrice().stripTrailingZeros().toPlainString()
+                                + ")");
+                        effectiveOfferUsd = null;
+                    }
                 }
+                pricing = effectiveOfferUsd != null
+                        ? pricingCalculator.calculate(
+                                costUsd, markupPct, manualSalePrice, effectiveOfferUsd, resolvedMinStock)
+                        : basePricing;
             } catch (BusinessException ex) {
                 errors.add(ex.getMessage());
             }

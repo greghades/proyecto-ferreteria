@@ -46,7 +46,10 @@ function makePreview(overrides: Partial<ImportPreviewResponse> = {}): ImportPrev
         initialStock: 10,
         minimumStock: 5,
         pricePending: false,
-        messages: ["Se creará categoría nueva 'Grifería'"],
+        messages: [
+          "Se creará categoría nueva 'Grifería'",
+          "Aviso: oferta $ omitida porque es mayor o igual al precio de venta",
+        ],
       },
       {
         rowNumber: 4,
@@ -249,6 +252,8 @@ describe("Importación Masiva Excel UI", () => {
     });
 
     expect(screen.getByRole("button", { name: /Plantilla \.csv/i })).toBeInTheDocument();
+    expect(screen.getByText(/Plantilla reducida del cliente/i)).toBeInTheDocument();
+    expect(screen.getByText("Productos")).toBeInTheDocument();
     expect(screen.getByText(/Historial de importaciones/i)).toBeInTheDocument();
     expect(screen.queryByText(/Simular carga de archivo de prueba/i)).not.toBeInTheDocument();
   });
@@ -272,6 +277,7 @@ describe("Importación Masiva Excel UI", () => {
     });
 
     expect(screen.getByText(/Se crearán 1 categoría\(s\) nueva\(s\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Aviso: oferta \$ omitida/i)).toBeInTheDocument();
     expect(screen.getByText(/Autogenerar INT/i)).toBeInTheDocument();
 
     // Filtrar solo Errores

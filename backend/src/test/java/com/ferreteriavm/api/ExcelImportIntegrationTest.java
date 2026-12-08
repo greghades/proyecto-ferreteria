@@ -85,9 +85,10 @@ class ExcelImportIntegrationTest {
 
         try (XSSFWorkbook wb = new XSSFWorkbook(
                 new ByteArrayInputStream(xlsxRes.getResponse().getContentAsByteArray()))) {
-            assertThat(wb.getSheetName(0)).isEqualTo("Plantilla");
+            assertThat(wb.getSheetName(0)).isEqualTo("ventas");
             assertThat(wb.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("codigo");
-            assertThat(wb.getSheetAt(0).getRow(0).getCell(9).getStringCellValue()).isEqualTo("stock_minimo");
+            assertThat(wb.getSheetAt(0).getRow(0).getCell(1).getStringCellValue()).isEqualTo("Productos");
+            assertThat(wb.getSheetAt(0).getRow(0).getCell(4).getStringCellValue()).isEqualTo("venta bcv");
         }
 
         MvcResult csvRes = mockMvc.perform(get("/api/imports/template?format=csv")
@@ -99,7 +100,7 @@ class ExcelImportIntegrationTest {
                 .andReturn();
 
         String csvContent = csvRes.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(csvContent).contains("codigo,nombre,categoria,unidad_base,costo_usd");
+        assertThat(csvContent).contains("codigo,Productos,compra,oferta $,venta bcv");
 
         MockMultipartFile dummyCsv = new MockMultipartFile(
                 "file", "test.csv", "text/csv", "nombre\nProducto X\n".getBytes(StandardCharsets.UTF_8));
@@ -168,7 +169,7 @@ class ExcelImportIntegrationTest {
                 + ";llave de paso 1/2;Grifería;;0;;;;;\r\n"
                 + "IMP-ERR-1;Tornillo unidad invalida;General;Bulto;1,00;;;;5;\r\n"
                 + "IMP-ERR-2;Tornillo fraccion invalida;General;UND;1,00;;;;1,5;\r\n"
-                + "IMP-ERR-3;Oferta mayor que regular;General;UND;1,00;40;;1,50;2;\r\n";
+                + "IMP-WARN-1;Oferta mayor que regular;General;UND;1,00;40;;1,50;2;\r\n";
 
         MockMultipartFile file1 = new MockMultipartFile(
                 "file", "lote_manana.csv", "text/csv", csv1.getBytes(StandardCharsets.UTF_8));
@@ -177,10 +178,10 @@ class ExcelImportIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalRows").value(8))
-                .andExpect(jsonPath("$.importedCount").value(3))
+                .andExpect(jsonPath("$.importedCount").value(4))
                 .andExpect(jsonPath("$.pricePendingCount").value(1))
                 .andExpect(jsonPath("$.skippedDuplicateCount").value(2))
-                .andExpect(jsonPath("$.errorCount").value(3))
+                .andExpect(jsonPath("$.errorCount").value(2))
                 .andExpect(jsonPath("$.categoriesCreatedCount").value(1))
                 .andExpect(jsonPath("$.createdCategories[0]").value("Grifería"))
                 .andReturn();
@@ -204,8 +205,13 @@ class ExcelImportIntegrationTest {
                 .filter(m -> m.getReferenceType() == MovementReferenceType.EXCEL_IMPORT
                         && Long.valueOf(batch1Id).equals(m.getReferenceId()))
                 .toList();
-        // Solo IMP-001 (12.5) y IMP-002 (10) tenían stock inicial > 0; Llave de paso (stock 0) no genera movimiento
-        assertThat(batch1Movements).hasSize(2);
+        // Solo IMP-001 (12.5), IMP-002 (10) e IMP-WARN-1 (2) tenían stock inicial > 0; Llave de paso (stock 0) no genera movimiento
+        assertThat(batch1Movements).hasSize(3);
+
+        // Verificar que IMP-WARN-1 se importó omitiendo oferta $ >= regular sin bloquear la fila
+        Product warnProd = productRepository.findByCodeIgnoreCase("IMP-WARN-1").orElseThrow();
+        assertThat(warnProd.getSalePrice()).isEqualByComparingTo("1.4000");
+        assertThat(warnProd.getOfferPriceUsd()).isNull();
 
         // Verificar auditoría del lote
         List<AuditLog> batchAudits = auditLogRepository
@@ -283,11 +289,16 @@ class ExcelImportIntegrationTest {
 
             Row header = ventas.createRow(1);
             header.createCell(0).setCellValue("cod");
-            header.createCell(1).setCellValue("producto");
+            header.createCell(1).setCellValue("Productos");
             header.createCell(2).setCellValue("compra");
             header.createCell(3).setCellValue("utilidad");
             header.createCell(4).setCellValue("venta bcv");
             header.createCell(5).setCellValue("oferta $");
+            header.createCell(6).setCellValue("bcv dia");
+            header.createCell(7).setCellValue("bcv $");
+            header.createCell(8).setCellValue("total bs");
+            header.createCell(9).setCellValue("venta en $");
+            header.createCell(10).setCellValue("total $ bcv");
 
             Row row1 = ventas.createRow(2);
             row1.createCell(0).setCellValue(10016);
@@ -296,6 +307,11 @@ class ExcelImportIntegrationTest {
             row1.createCell(3).setCellValue(0.8);
             row1.createCell(4).setCellFormula("C3+D3");
             row1.createCell(5).setCellValue(2.5);
+            row1.createCell(6).setCellValue(60.0);
+            row1.createCell(7).setCellValue(168.0);
+            row1.createCell(8).setCellValue(168.0);
+            row1.createCell(9).setCellValue(2.5);
+            row1.createCell(10).setCellValue(2.8);
 
             // Fila separadora vacía en índice 3
             ventas.createRow(3);

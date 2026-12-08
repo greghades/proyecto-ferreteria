@@ -73,7 +73,7 @@ public class ExcelFileParser {
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final Pattern NON_HEADER_CHARS = Pattern.compile("[^a-z0-9$%]+");
     private static final List<String> PREFERRED_SHEET_NAMES =
-            List.of("plantilla", "productos", "catalogo", "ventas");
+            List.of("ventas", "plantilla", "productos", "catalogo");
     private static final Map<String, CanonicalColumn> HEADER_ALIASES = buildHeaderAliases();
 
     public ParsedImportFile parse(MultipartFile file, String requestedSheetName) {
@@ -467,7 +467,7 @@ public class ExcelFileParser {
         registerAliases(map, CanonicalColumn.CODIGO,
                 "codigo", "cod", "sku", "ref", "referencia", "codigo producto", "cod producto");
         registerAliases(map, CanonicalColumn.NOMBRE,
-                "nombre", "producto", "descripcion", "articulo", "item", "nombre producto");
+                "nombre", "producto", "productos", "descripcion", "articulo", "item", "nombre producto");
         registerAliases(map, CanonicalColumn.CATEGORIA,
                 "categoria", "rubro", "linea", "departamento", "grupo", "familia");
         registerAliases(map, CanonicalColumn.UNIDAD_BASE,

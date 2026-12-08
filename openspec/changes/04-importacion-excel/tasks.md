@@ -20,6 +20,13 @@
 - [x] 3.2 Migrar `frontend/src/routes/importar.tsx` a TanStack Query y la API real (eliminando `useStore()`, el archivo simulado de prueba y el parsing en cliente), implementando el wizard de 3 pasos (Subir + descarga de plantillas `.xlsx`/`.csv` → Vista previa con selector de hoja, badges de resumen, categorías nuevas y filtros por estado → Resultado del lote confirmado con enlaces a `/catalogo` e `/inventario`) y la tabla de historial de lotes con modal de detalle auditable.
 - [x] 3.3 Crear `frontend/src/test/import.test.tsx` (verificando acceso restringido para `OPERATOR` sin peticiones a `/api/imports/**`, ausencia de archivo simulado, descarga de plantilla, previsualización con selector de hoja y filtros de estado, bloqueo de confirmación cuando `validCount = 0`, confirmación exitosa con resumen de lote e historial), ejecutando `npx tsc --noEmit`, `npm test` y `npm run build` en `frontend/` sin errores.
 
+## 4. Ajustes por Formato Real del Cliente (Hoja `ventas`)
+
+- [x] 4.1 Actualizar `ExcelFileParser` (agregar alias `"productos"` a `NOMBRE`, priorizar la pestaña `"ventas"` por encima de `"plantilla"`/`"productos"`/`"catalogo"` en `.xlsx`) y `ExcelTemplateGenerator` (reducir la plantilla oficial `.xlsx` y `.csv` a las 5 columnas del cliente: `codigo`, `Productos`, `compra`, `oferta $`, `venta bcv`, usando `"ventas"` como nombre de hoja en `.xlsx`).
+- [x] 4.2 Actualizar `ExcelImportService` para que cuando `oferta $ >= venta bcv` (o `oferta $ > 0` con precio regular pendiente) **no marque la fila como `ERROR`**, sino que omita `offerPriceUsd` (`null`), importe el producto como válido y registre el mensaje de aviso explicando el motivo.
+- [x] 4.3 Actualizar `ExcelImportIntegrationTest` cubriendo el encabezado `Productos` (plural con espacios), la plantilla reducida de 5 columnas en hoja `ventas`, el descarte de `utilidad`/`bcv dia`/`bcv $`/`total bs`/`venta en $`/`total $ bcv`, y la importación con aviso (sin `ERROR`) cuando `oferta $ >= venta bcv`; verificar `mvn test`.
+- [x] 4.4 Actualizar `frontend/src/routes/importar.tsx` (guía visual de columnas reducidas `codigo`, `Productos`, `compra`, `oferta $`, `venta bcv` y visualización clara de avisos de oferta omitida en la tabla de previsualización) y `frontend/src/test/import.test.tsx`; verificar `npx tsc --noEmit`, `npm test` y `npm run build`.
+
 ## Workflow follow-up
 
 - Al concluir y verificar todas las pruebas de backend y el build de frontend en la fase `apply`, archivar el cambio con OpenSpec (`archive`), sincronizar `openspec/specs/` y marcar `04-importacion-excel` como `Completado` en `docs/mvp-backlog.md`.
