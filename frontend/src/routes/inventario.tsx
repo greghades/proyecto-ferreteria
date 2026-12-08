@@ -1,7 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, ClipboardCheck } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  Search,
+  X,
+} from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AdminOnly, PageHeader, meta } from "@/components/app/AppShell";
@@ -9,6 +18,7 @@ import { StockBadge } from "@/components/app/StockBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
@@ -18,6 +28,7 @@ import {
   fetchProducts,
   type InventoryMovementType,
   type InventoryReferenceType,
+  type ProductDto,
 } from "@/services/api";
 
 export const Route = createFileRoute("/inventario")({
@@ -31,6 +42,10 @@ export const Route = createFileRoute("/inventario")({
 
 const REASONS = ["Conteo físico", "Ingreso inicial", "Merma", "Daño", "Corrección"];
 const SELECT_CLASS = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm";
+const ALERT_PAGE_STEP = 100;
+const PRODUCT_SUGGESTION_LIMIT = 12;
+
+type AlertSeverityFilter = "ALL" | "LOW_ONLY" | "OUT_OF_STOCK";
 
 const MOVEMENT_TYPE_LABELS: Record<InventoryMovementType, string> = {
   ENTRY: "Entrada",
@@ -76,16 +91,49 @@ function hasFractionalPart(raw: string): boolean {
   return !Number.isInteger(num);
 }
 
+function normalizeSearch(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+function rankProductMatch(product: ProductDto, normalizedQuery: string): number {
+  const code = normalizeSearch(product.code);
+  const name = normalizeSearch(product.name);
+  const category = normalizeSearch(product.categoryName);
+  if (code === normalizedQuery) return 0;
+  if (code.startsWith(normalizedQuery)) return 1;
+  if (name.startsWith(normalizedQuery)) return 2;
+  if (code.includes(normalizedQuery) || name.includes(normalizedQuery)) return 3;
+  if (category.includes(normalizedQuery)) return 4;
+  return -1;
+}
+
 function Inventario() {
   const queryClient = useQueryClient();
 
-  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const productSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const qtyInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Estado del panel colapsable de alertas
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertSeverity, setAlertSeverity] = useState<AlertSeverityFilter>("ALL");
+  const [alertSearch, setAlertSearch] = useState("");
+  const [visibleAlertsLimit, setVisibleAlertsLimit] = useState(ALERT_PAGE_STEP);
+
+  // Estado del buscador de producto y formulario de movimiento manual
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false);
   const [mode, setMode] = useState<InventoryMovementType>("ENTRY");
   const [selectedProductUnitId, setSelectedProductUnitId] = useState<string>("");
   const [qtyInput, setQtyInput] = useState("");
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
 
+  // Estado del Kardex
   const [kardexQuery, setKardexQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<InventoryMovementType | "ALL">("ALL");
   const [referenceFilter, setReferenceFilter] = useState<InventoryReferenceType | "ALL">("ALL");
@@ -122,8 +170,49 @@ function Inventario() {
   const movements = movementsQuery.data ?? [];
 
   const selectedProduct = useMemo(
-    () => products.find((p) => String(p.id) === selectedProductId) ?? null,
+    () => (selectedProductId !== null ? (products.find((p) => p.id === selectedProductId) ?? null) : null),
     [products, selectedProductId],
+  );
+
+  const matchingProducts = useMemo(() => {
+    const q = normalizeSearch(productSearch);
+    if (!q) {
+      return products.slice(0, PRODUCT_SUGGESTION_LIMIT);
+    }
+    const scored: Array<{ product: ProductDto; rank: number }> = [];
+    for (const p of products) {
+      const rank = rankProductMatch(p, q);
+      if (rank >= 0) {
+        scored.push({ product: p, rank });
+      }
+    }
+    scored.sort((a, b) => a.rank - b.rank || a.product.name.localeCompare(b.product.name));
+    return scored.slice(0, PRODUCT_SUGGESTION_LIMIT).map((s) => s.product);
+  }, [products, productSearch]);
+
+  const outOfStockCount = useMemo(
+    () => lowStockAlerts.filter((a) => a.outOfStock).length,
+    [lowStockAlerts],
+  );
+  const lowOnlyCount = lowStockAlerts.length - outOfStockCount;
+
+  const filteredAlerts = useMemo(() => {
+    const q = normalizeSearch(alertSearch);
+    return lowStockAlerts.filter((alert) => {
+      if (alertSeverity === "LOW_ONLY" && alert.outOfStock) return false;
+      if (alertSeverity === "OUT_OF_STOCK" && !alert.outOfStock) return false;
+      if (!q) return true;
+      return (
+        normalizeSearch(alert.productCode).includes(q) ||
+        normalizeSearch(alert.productName).includes(q) ||
+        normalizeSearch(alert.categoryName).includes(q)
+      );
+    });
+  }, [lowStockAlerts, alertSeverity, alertSearch]);
+
+  const visibleAlerts = useMemo(
+    () => filteredAlerts.slice(0, visibleAlertsLimit),
+    [filteredAlerts, visibleAlertsLimit],
   );
 
   const selectedUnit = useMemo(() => {
@@ -214,15 +303,36 @@ function Inventario() {
     }
   };
 
-  const handleProductChange = (productId: string) => {
+  const selectProduct = (productId: number) => {
     setSelectedProductId(productId);
     setSelectedProductUnitId("");
+    setProductSearch("");
+    setProductDropdownOpen(false);
+    setTimeout(() => {
+      qtyInputRef.current?.focus();
+    }, 0);
+  };
+
+  const clearSelectedProduct = () => {
+    setSelectedProductId(null);
+    setSelectedProductUnitId("");
+    setProductSearch("");
+    setProductDropdownOpen(true);
+    setTimeout(() => {
+      productSearchInputRef.current?.focus();
+    }, 0);
+  };
+
+  const openAlertsWithSeverity = (severity: AlertSeverityFilter) => {
+    setAlertSeverity(severity);
+    setVisibleAlertsLimit(ALERT_PAGE_STEP);
+    setAlertsOpen(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProduct) {
-      toast.error("Selecciona un producto");
+      toast.error("Busca y selecciona un producto");
       return;
     }
     if (!qtyInput.trim() || !hasValidNumber) {
@@ -241,15 +351,13 @@ function Inventario() {
     movementMutation.mutate({
       productId: selectedProduct.id,
       movementType: mode,
-      productUnitId: mode === "ADJUSTMENT" || !selectedProductUnitId ? null : Number(selectedProductUnitId),
+      productUnitId:
+        mode === "ADJUSTMENT" || !selectedProductUnitId ? null : Number(selectedProductUnitId),
       quantity: parsedQty,
       reason: reason.trim(),
       note: note.trim() || null,
     });
   };
-
-  const outOfStockCount = lowStockAlerts.filter((a) => a.outOfStock).length;
-  const lowOnlyCount = lowStockAlerts.length - outOfStockCount;
 
   return (
     <>
@@ -258,54 +366,165 @@ function Inventario() {
         subtitle="Movimientos manuales, alertas de stock bajo y kardex"
       />
 
-      <Card className="mb-6">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-base">
+      <Collapsible open={alertsOpen} onOpenChange={setAlertsOpen} className="mb-6">
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+            <div className="flex flex-wrap items-center gap-2">
               <AlertTriangle className="size-4 text-amber-600" />
-              Alertas de stock bajo y agotados
-            </CardTitle>
-            <div className="flex items-center gap-2 text-xs">
-              <Badge className="bg-red-500/15 text-red-700 border-red-500/30 dark:text-red-300">
+              <span className="text-sm font-semibold">Alertas de stock bajo y agotados</span>
+              {lowStockQuery.isLoading ? (
+                <span className="text-xs text-muted-foreground">Cargando…</span>
+              ) : lowStockAlerts.length === 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  — Todos los productos activos superan su stock mínimo
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => openAlertsWithSeverity("OUT_OF_STOCK")}
+                className="inline-flex cursor-pointer items-center rounded-md border border-red-500/30 bg-red-500/15 px-2.5 py-0.5 font-semibold text-red-700 transition hover:bg-red-500/25 dark:text-red-300"
+              >
                 {outOfStockCount} agotado{outOfStockCount === 1 ? "" : "s"}
-              </Badge>
-              <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300">
+              </button>
+              <button
+                type="button"
+                onClick={() => openAlertsWithSeverity("LOW_ONLY")}
+                className="inline-flex cursor-pointer items-center rounded-md border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-700 transition hover:bg-amber-500/25 dark:text-amber-300"
+              >
                 {lowOnlyCount} stock bajo
-              </Badge>
+              </button>
+              {lowStockAlerts.length > 0 && (
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+                    {alertsOpen ? (
+                      <>
+                        Ocultar alertas
+                        <ChevronUp className="size-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        Ver alertas ({lowStockAlerts.length})
+                        <ChevronDown className="size-3.5" />
+                      </>
+                    )}
+                  </Button>
+                </CollapsibleTrigger>
+              )}
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
-          {lowStockQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Cargando alertas…</p>
-          ) : lowStockAlerts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Todos los productos activos superan su stock mínimo.
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {lowStockAlerts.map((alert) => (
-                <button
-                  key={alert.productId}
-                  type="button"
-                  onClick={() => handleProductChange(String(alert.productId))}
-                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition hover:opacity-90 ${
-                    alert.outOfStock
-                      ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
-                      : "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                  }`}
-                >
-                  <span className="font-mono font-semibold">{alert.productCode}</span>
-                  <span className="max-w-44 truncate">{alert.productName}</span>
-                  <span className="tabular-nums font-semibold">
-                    {fmtQty(alert.currentStock)} / mín {fmtQty(alert.minimumStock)} {alert.baseUnitAbbreviation}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+
+          <CollapsibleContent>
+            <CardContent className="border-t pt-3 pb-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 text-xs"
+                    variant={alertSeverity === "ALL" ? "default" : "outline"}
+                    onClick={() => {
+                      setAlertSeverity("ALL");
+                      setVisibleAlertsLimit(ALERT_PAGE_STEP);
+                    }}
+                  >
+                    Todos ({lowStockAlerts.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 text-xs"
+                    variant={alertSeverity === "LOW_ONLY" ? "default" : "outline"}
+                    onClick={() => {
+                      setAlertSeverity("LOW_ONLY");
+                      setVisibleAlertsLimit(ALERT_PAGE_STEP);
+                    }}
+                  >
+                    Solo stock bajo ({lowOnlyCount})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 text-xs"
+                    variant={alertSeverity === "OUT_OF_STOCK" ? "default" : "outline"}
+                    onClick={() => {
+                      setAlertSeverity("OUT_OF_STOCK");
+                      setVisibleAlertsLimit(ALERT_PAGE_STEP);
+                    }}
+                  >
+                    Agotados ({outOfStockCount})
+                  </Button>
+                </div>
+
+                <div className="relative min-w-56 flex-1 sm:max-w-xs">
+                  <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="h-8 pl-8 text-xs"
+                    placeholder="Filtrar alertas por código o nombre…"
+                    aria-label="Buscar en alertas de stock"
+                    value={alertSearch}
+                    onChange={(e) => {
+                      setAlertSearch(e.target.value);
+                      setVisibleAlertsLimit(ALERT_PAGE_STEP);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {filteredAlerts.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">
+                  No hay alertas que coincidan con el filtro actual.
+                </p>
+              ) : (
+                <>
+                  <div className="max-h-60 overflow-y-auto pr-1">
+                    <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {visibleAlerts.map((alert) => (
+                        <button
+                          key={alert.productId}
+                          type="button"
+                          onClick={() => selectProduct(alert.productId)}
+                          className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition hover:opacity-90 ${
+                            alert.outOfStock
+                              ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
+                              : "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                          }`}
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-mono font-semibold">{alert.productCode}</span>{" "}
+                            <span>{alert.productName}</span>
+                          </span>
+                          <span className="shrink-0 tabular-nums font-semibold">
+                            {fmtQty(alert.currentStock)} / mín {fmtQty(alert.minimumStock)}{" "}
+                            {alert.baseUnitAbbreviation}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {filteredAlerts.length > visibleAlertsLimit && (
+                    <div className="mt-2 flex justify-center">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() =>
+                          setVisibleAlertsLimit((prev) => prev + ALERT_PAGE_STEP)
+                        }
+                      >
+                        Mostrar más ({filteredAlerts.length - visibleAlertsLimit} restantes)
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </CollapsibleContent>
+        </Card>
+      </Collapsible>
 
       <div className="grid gap-6 xl:grid-cols-[390px_minmax(0,1fr)]">
         <Card className="h-fit">
@@ -314,33 +533,126 @@ function Inventario() {
           </CardHeader>
           <CardContent>
             <form className="space-y-3 text-sm" onSubmit={handleSubmit}>
-              <label className="block space-y-1">
+              <div className="space-y-1">
                 <span className="text-xs font-medium text-muted-foreground">Producto</span>
-                <select
-                  aria-label="Producto"
-                  className={SELECT_CLASS}
-                  value={selectedProductId}
-                  onChange={(e) => handleProductChange(e.target.value)}
-                >
-                  <option value="">Seleccionar producto…</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      {p.code} — {p.name} ({fmtQty(p.currentStock)} {p.baseUnitAbbreviation})
-                    </option>
-                  ))}
-                </select>
-              </label>
 
-              {selectedProduct && (
-                <div className="flex items-center justify-between rounded-md bg-secondary px-3 py-2">
-                  <span className="text-xs text-muted-foreground">Existencia actual:</span>
-                  <StockBadge
-                    currentStock={selectedProduct.currentStock}
-                    minimumStock={selectedProduct.minimumStock}
-                    unitAbbreviation={selectedProduct.baseUnitAbbreviation}
-                  />
-                </div>
-              )}
+                {selectedProduct ? (
+                  <div className="rounded-md border bg-secondary/60 px-3 py-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-semibold text-primary">
+                          {selectedProduct.code}
+                        </div>
+                        <div className="truncate font-medium" title={selectedProduct.name}>
+                          {selectedProduct.name}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {selectedProduct.categoryName} · Mín:{" "}
+                          {fmtQty(selectedProduct.minimumStock)}{" "}
+                          {selectedProduct.baseUnitAbbreviation}
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 shrink-0 px-2 text-xs"
+                        aria-label="Cambiar producto"
+                        onClick={clearSelectedProduct}
+                      >
+                        <X className="size-3.5" />
+                        Cambiar
+                      </Button>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-2">
+                      <span className="text-xs text-muted-foreground">Existencia actual:</span>
+                      <StockBadge
+                        currentStock={selectedProduct.currentStock}
+                        minimumStock={selectedProduct.minimumStock}
+                        unitAbbreviation={selectedProduct.baseUnitAbbreviation}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      ref={productSearchInputRef}
+                      aria-label="Buscar producto"
+                      className="pl-9"
+                      placeholder="Buscar por código o nombre…"
+                      value={productSearch}
+                      onFocus={() => setProductDropdownOpen(true)}
+                      onBlur={() => setProductDropdownOpen(false)}
+                      onChange={(e) => {
+                        setProductSearch(e.target.value);
+                        setProductDropdownOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const first = matchingProducts[0];
+                          if (first) {
+                            selectProduct(first.id);
+                          }
+                        } else if (e.key === "Escape") {
+                          setProductDropdownOpen(false);
+                        }
+                      }}
+                    />
+
+                    {productDropdownOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Resultados de productos"
+                        className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+                      >
+                        {productsQuery.isLoading ? (
+                          <p className="px-2.5 py-2 text-xs text-muted-foreground">
+                            Cargando productos…
+                          </p>
+                        ) : matchingProducts.length === 0 ? (
+                          <p className="px-2.5 py-2 text-xs text-muted-foreground">
+                            Sin coincidencias para “{productSearch.trim()}”
+                          </p>
+                        ) : (
+                          <>
+                            {!productSearch.trim() && products.length > PRODUCT_SUGGESTION_LIMIT && (
+                              <div className="px-2.5 py-1 text-[11px] text-muted-foreground">
+                                Escribe código o nombre para filtrar ({products.length} productos)
+                              </div>
+                            )}
+                            {matchingProducts.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                role="option"
+                                aria-selected={false}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => selectProduct(p.id)}
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs transition hover:bg-accent hover:text-accent-foreground"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <span className="font-mono font-semibold">{p.code}</span>
+                                  <span className="mx-1 text-muted-foreground">—</span>
+                                  <span className="truncate font-medium">{p.name}</span>
+                                </div>
+                                <div className="shrink-0">
+                                  <StockBadge
+                                    currentStock={p.currentStock}
+                                    minimumStock={p.minimumStock}
+                                    unitAbbreviation={p.baseUnitAbbreviation}
+                                  />
+                                </div>
+                              </button>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div className="grid grid-cols-3 gap-1.5">
                 <Button
@@ -401,6 +713,7 @@ function Inventario() {
                     : "Cantidad"}
                 </span>
                 <Input
+                  ref={qtyInputRef}
                   type="number"
                   min={mode === "ADJUSTMENT" ? "0" : allowsFraction ? "0.0001" : "1"}
                   step={allowsFraction ? "0.0001" : "1"}
@@ -453,7 +766,10 @@ function Inventario() {
               )}
 
               {validationError && (
-                <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300"
+                >
                   {validationError}
                 </p>
               )}
@@ -495,14 +811,18 @@ function Inventario() {
                 aria-label="Filtrar por origen"
                 className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
                 value={referenceFilter}
-                onChange={(e) => setReferenceFilter(e.target.value as InventoryReferenceType | "ALL")}
+                onChange={(e) =>
+                  setReferenceFilter(e.target.value as InventoryReferenceType | "ALL")
+                }
               >
                 <option value="ALL">Todos los orígenes</option>
-                {(["MANUAL", "PURCHASE", "SALE", "EXCEL_IMPORT", "CANCELLATION"] as const).map((ref) => (
-                  <option key={ref} value={ref}>
-                    {REFERENCE_TYPE_LABELS[ref]}
-                  </option>
-                ))}
+                {(["MANUAL", "PURCHASE", "SALE", "EXCEL_IMPORT", "CANCELLATION"] as const).map(
+                  (ref) => (
+                    <option key={ref} value={ref}>
+                      {REFERENCE_TYPE_LABELS[ref]}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
           </CardHeader>
@@ -565,7 +885,10 @@ function Inventario() {
                         {fmtQty(m.quantityAfter)} {m.baseUnitAbbreviation}
                       </TableCell>
                       <TableCell className="text-xs">{m.userFullName}</TableCell>
-                      <TableCell className="max-w-52 truncate text-xs text-muted-foreground" title={m.reason}>
+                      <TableCell
+                        className="max-w-52 truncate text-xs text-muted-foreground"
+                        title={m.reason}
+                      >
                         {m.reason}
                       </TableCell>
                     </TableRow>
