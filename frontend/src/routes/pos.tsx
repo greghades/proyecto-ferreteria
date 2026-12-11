@@ -1,103 +1,796 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Trash2, Plus, Minus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2, Plus, Minus, Receipt, Ban, Tag } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader, meta } from "@/components/app/AppShell";
-import { useStore, fmtUsd, fmtVes, finalPrice, methodCurrency, type Payment, type PaymentMethod, type Sale, type SaleLine } from "@/lib/store";
-import { paymentSummary } from "@/lib/payments";
-import { Input } from "@/components/ui/input";
+import { SaleReceiptDialog } from "@/components/app/SaleReceiptDialog";
+import { CancelSaleDialog } from "@/components/app/CancelSaleDialog";
+import { useAuth } from "@/lib/auth";
+import { isUsdOfferEligible, paymentSummary, resolveCartLinePricing } from "@/lib/payments";
+import { fmtDate, fmtUsd, fmtVes } from "@/lib/store";
+import {
+  createSale,
+  fetchPaymentMethods,
+  fetchProducts,
+  fetchSaleDetail,
+  fetchSales,
+  type PaymentMethodDto,
+  type ProductDto,
+  type SaleDetailDto,
+  type SaleSummaryDto,
+} from "@/services/api";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export const Route = createFileRoute("/pos")({
   head: () => meta("Punto de venta", "Ventas al contado con pago mixto en USD y VES."),
   component: Pos,
 });
 
-const methods: PaymentMethod[] = ["Efectivo USD", "Zelle USD", "Efectivo VES", "Pago Móvil VES", "Punto de venta VES"];
+type CartLine = {
+  product: ProductDto;
+  productUnitId: number | null;
+  quantity: number;
+  negotiatedUnitPriceUsd: number | null;
+};
+
+type AddedPayment = {
+  paymentMethodId: number;
+  paymentMethodName: string;
+  currency: "USD" | "VES";
+  amount: number;
+  reference: string | null;
+};
+
+function getLineUnitInfo(product: ProductDto, productUnitId: number | null) {
+  if (productUnitId === null) {
+    return {
+      conversionFactor: 1,
+      allowsFraction: product.baseUnitAllowsFraction,
+      abbreviation: product.baseUnitAbbreviation,
+      label: `${product.baseUnitName} (${product.baseUnitAbbreviation})`,
+    };
+  }
+  const unit = product.units.find((u) => u.id === productUnitId);
+  if (!unit) {
+    return {
+      conversionFactor: 1,
+      allowsFraction: product.baseUnitAllowsFraction,
+      abbreviation: product.baseUnitAbbreviation,
+      label: `${product.baseUnitName} (${product.baseUnitAbbreviation})`,
+    };
+  }
+  return {
+    conversionFactor: unit.conversionFactorToBase,
+    allowsFraction: unit.allowsFraction,
+    abbreviation: unit.unitAbbreviation,
+    label: `${unit.unitName} (×${unit.conversionFactorToBase} ${product.baseUnitAbbreviation})`,
+  };
+}
 
 function Pos() {
-  const { products, rate, registerSale } = useStore();
+  const queryClient = useQueryClient();
+  const { user, exchangeRate } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
+  const rate = exchangeRate?.rateVesPerUsd ?? 0;
+  const todayStr = new Date().toISOString().slice(0, 10);
+
   const [q, setQ] = useState("");
-  const [cart, setCart] = useState<SaleLine[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [method, setMethod] = useState<PaymentMethod>("Efectivo USD");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [payments, setPayments] = useState<AddedPayment[]>([]);
+  const [selectedMethodId, setSelectedMethodId] = useState<number | "">("");
   const [amount, setAmount] = useState("");
-  const [receipt, setReceipt] = useState<Sale | null>(null);
-  const term = q.toLowerCase().trim();
-  const results = term ? products.filter((p) => `${p.sku} ${p.name}`.toLowerCase().includes(term)).slice(0, 8) : [];
-  const stockOf = (sku: string) => products.find((p) => p.sku === sku)?.stock ?? 0;
-  const setQty = (sku: string, qty: number) => {
-    if (qty > stockOf(sku)) { toast.error(`Solo hay ${stockOf(sku)} disponibles`); return; }
-    setCart((c) => (qty <= 0 ? c.filter((l) => l.sku !== sku) : c.map((l) => (l.sku === sku ? { ...l, qty } : l))));
+  const [reference, setReference] = useState("");
+  const [receipt, setReceipt] = useState<SaleDetailDto | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<SaleSummaryDto | null>(null);
+
+  const { data: paymentMethods = [] } = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: fetchPaymentMethods,
+  });
+
+  const activeMethod: PaymentMethodDto | undefined = useMemo(() => {
+    if (!paymentMethods.length) return undefined;
+    return paymentMethods.find((m) => m.id === selectedMethodId) ?? paymentMethods[0];
+  }, [paymentMethods, selectedMethodId]);
+
+  const term = q.trim();
+  const { data: searchResults = [] } = useQuery({
+    queryKey: ["products", "pos-search", term],
+    queryFn: () => fetchProducts({ q: term }),
+    enabled: term.length > 0,
+  });
+
+  const { data: todaySales = [] } = useQuery({
+    queryKey: ["sales", "today", todayStr],
+    queryFn: () => fetchSales({ date: todayStr }),
+  });
+
+  const usdOfferEligible = isUsdOfferEligible(
+    payments,
+    activeMethod?.currency ?? "USD",
+  );
+  const hasAnyOfferProduct = cart.some((line) => line.product.offerPriceUsd !== null);
+  const hasVesPayment = payments.some((p) => p.currency === "VES");
+
+  const pricedLines = useMemo(() => {
+    return cart.map((line) => {
+      const unitInfo = getLineUnitInfo(line.product, line.productUnitId);
+      const pricing = resolveCartLinePricing({
+        salePrice: line.product.salePrice,
+        offerPriceUsd: line.product.offerPriceUsd,
+        conversionFactor: unitInfo.conversionFactor,
+        quantity: line.quantity,
+        negotiatedUnitPriceUsd: line.negotiatedUnitPriceUsd,
+        usdOfferEligible,
+      });
+      return { line, unitInfo, pricing };
+    });
+  }, [cart, usdOfferEligible]);
+
+  const totalUsd = useMemo(() => {
+    return +pricedLines.reduce((acc, item) => acc + item.pricing.lineTotal, 0).toFixed(2);
+  }, [pricedLines]);
+
+  const sum = paymentSummary(totalUsd, payments, rate);
+
+  const addProductToCart = (product: ProductDto) => {
+    if (product.pricePending || product.salePrice <= 0) {
+      toast.error(`"${product.name}" tiene Precio pendiente y no puede venderse`);
+      return;
+    }
+    if (product.currentStock <= 0) {
+      toast.error(`"${product.name}" no tiene stock disponible`);
+      return;
+    }
+    const existingIdx = cart.findIndex(
+      (l) => l.product.id === product.id && l.productUnitId === null,
+    );
+    if (existingIdx >= 0) {
+      const existing = cart[existingIdx];
+      if (existing) {
+        updateLineQty(existingIdx, existing.quantity + 1);
+      }
+      setQ("");
+      return;
+    }
+    if (!product.baseUnitAllowsFraction && product.currentStock < 1) {
+      toast.error(`Stock insuficiente para "${product.name}"`);
+      return;
+    }
+    setCart((prev) => [
+      ...prev,
+      {
+        product,
+        productUnitId: null,
+        quantity: 1,
+        negotiatedUnitPriceUsd: null,
+      },
+    ]);
+    setQ("");
   };
-  const add = (sku: string) => {
-    const p = products.find((x) => x.sku === sku); if (!p) return;
-    const ex = cart.find((l) => l.sku === sku);
-    if (ex) { setQty(sku, ex.qty + 1); return; }
-    if (p.stock < 1) { toast.error("Sin stock"); return; }
-    setCart((c) => [...c, { sku, name: p.name, qty: 1, price: finalPrice(p) }]);
+
+  const updateLineQty = (index: number, nextQty: number) => {
+    const line = cart[index];
+    if (!line) return;
+    if (nextQty <= 0) {
+      setCart((prev) => prev.filter((_, idx) => idx !== index));
+      return;
+    }
+    const unitInfo = getLineUnitInfo(line.product, line.productUnitId);
+    if (!unitInfo.allowsFraction && !Number.isInteger(nextQty)) {
+      toast.error(`"${line.product.name}" no permite cantidades fraccionadas`);
+      return;
+    }
+    const neededBase = +(nextQty * unitInfo.conversionFactor).toFixed(4);
+    if (neededBase > line.product.currentStock) {
+      toast.error(
+        `Solo hay ${line.product.currentStock} ${line.product.baseUnitAbbreviation} disponibles`,
+      );
+      return;
+    }
+    setCart((prev) =>
+      prev.map((l, idx) => (idx === index ? { ...l, quantity: nextQty } : l)),
+    );
   };
-  const total = +cart.reduce((a, l) => a + l.qty * l.price, 0).toFixed(2);
-  const sum = paymentSummary(total, payments, rate);
-  const cur = methodCurrency(method);
+
+  const updateLineUnit = (index: number, nextUnitId: number | null) => {
+    const line = cart[index];
+    if (!line) return;
+    const unitInfo = getLineUnitInfo(line.product, nextUnitId);
+    const neededBase = +(line.quantity * unitInfo.conversionFactor).toFixed(4);
+    if (neededBase > line.product.currentStock) {
+      toast.error(
+        `Stock insuficiente para esa presentación (disponible: ${line.product.currentStock} ${line.product.baseUnitAbbreviation})`,
+      );
+      return;
+    }
+    setCart((prev) =>
+      prev.map((l, idx) =>
+        idx === index
+          ? { ...l, productUnitId: nextUnitId, negotiatedUnitPriceUsd: null }
+          : l,
+      ),
+    );
+  };
+
+  const updateLineNegotiatedPrice = (index: number, raw: string) => {
+    if (!isAdmin) return;
+    const trimmed = raw.trim();
+    const parsed = trimmed === "" ? null : Number(trimmed);
+    if (parsed !== null && (!(parsed > 0) || Number.isNaN(parsed))) {
+      return;
+    }
+    setCart((prev) =>
+      prev.map((l, idx) =>
+        idx === index ? { ...l, negotiatedUnitPriceUsd: parsed } : l,
+      ),
+    );
+  };
+
   const addPayment = () => {
-    const n = Number(amount); if (!(n > 0)) { toast.error("Monto inválido"); return; }
-    setPayments((p) => [...p, { method, amount: n, currency: cur }]); setAmount("");
+    if (!activeMethod) {
+      toast.error("No hay métodos de pago disponibles");
+      return;
+    }
+    const n = Number(amount);
+    if (!(n > 0) || Number.isNaN(n)) {
+      toast.error("Monto inválido");
+      return;
+    }
+    setPayments((prev) => [
+      ...prev,
+      {
+        paymentMethodId: activeMethod.id,
+        paymentMethodName: activeMethod.name,
+        currency: activeMethod.currency,
+        amount: +n.toFixed(4),
+        reference: reference.trim() || null,
+      },
+    ]);
+    setAmount("");
+    setReference("");
   };
-  const confirm = () => {
-    if (!cart.length) { toast.error("Carrito vacío"); return; }
-    if (sum.remainingUsd > 0) { toast.error("Falta saldo por cobrar"); return; }
-    setReceipt(registerSale(cart, payments, sum.changeUsd)); setCart([]); setPayments([]);
+
+  const createSaleMutation = useMutation({
+    mutationFn: createSale,
+    onSuccess: (created) => {
+      toast.success(`Venta ${created.receiptNumber} confirmada`);
+      setReceipt(created);
+      setCart([]);
+      setPayments([]);
+      setAmount("");
+      setReference("");
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["sales"] });
+      queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["inventory-movements"] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "No se pudo registrar la venta");
+    },
+  });
+
+  const confirmSale = () => {
+    if (!cart.length) {
+      toast.error("Carrito vacío");
+      return;
+    }
+    if (sum.remainingUsd > 0) {
+      toast.error("Falta saldo por cobrar");
+      return;
+    }
+    createSaleMutation.mutate({
+      items: cart.map((line) => ({
+        productId: line.product.id,
+        productUnitId: line.productUnitId,
+        quantity: line.quantity,
+        negotiatedUnitPriceUsd:
+          isAdmin && line.negotiatedUnitPriceUsd !== null
+            ? line.negotiatedUnitPriceUsd
+            : null,
+      })),
+      payments: payments.map((p) => ({
+        paymentMethodId: p.paymentMethodId,
+        amount: p.amount,
+        reference: p.reference,
+      })),
+    });
   };
+
+  const openReceiptById = async (saleId: number) => {
+    try {
+      const detail = await fetchSaleDetail(saleId);
+      setReceipt(detail);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo cargar el comprobante");
+    }
+  };
+
   return (
     <>
-      <PageHeader title="Punto de venta" subtitle="Venta al contado con pago mixto" />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <PageHeader
+        title="Punto de venta"
+        subtitle="Venta al contado con pago mixto en USD y VES"
+      />
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-4">
-          <div className="relative"><Input autoFocus placeholder="Buscar producto por nombre o SKU…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar producto" />
-            {results.length > 0 && <div className="absolute z-10 mt-1 w-full rounded-md border bg-popover shadow-md">{results.map((p) => (
-              <button key={p.sku} onClick={() => { add(p.sku); setQ(""); }} className="flex w-full justify-between px-3 py-2 text-left text-sm hover:bg-accent">
-                <span><span className="font-mono text-xs text-muted-foreground">{p.sku}</span> {p.name}</span><span className="tabular-nums">{fmtUsd(finalPrice(p))} · stock {p.stock}</span></button>))}</div>}</div>
-          <Card><CardHeader><CardTitle className="text-base">Carrito</CardTitle></CardHeader><CardContent className="space-y-2">
-            {cart.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Agrega productos con el buscador</p>}
-            {cart.map((l) => (
-              <div key={l.sku} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 border-b pb-2 text-sm">
-                <div className="min-w-0"><p className="truncate font-medium">{l.name}</p><p className="text-xs text-muted-foreground">{fmtUsd(l.price)} c/u · disp. {stockOf(l.sku)}</p></div>
-                <div className="flex items-center gap-1"><Button size="icon" variant="outline" className="size-7" onClick={() => setQty(l.sku, l.qty - 1)} aria-label="Restar"><Minus className="size-3" /></Button>
-                  <Input className="h-7 w-16 text-center" type="number" value={l.qty} onChange={(e) => setQty(l.sku, Number(e.target.value))} />
-                  <Button size="icon" variant="outline" className="size-7" onClick={() => setQty(l.sku, l.qty + 1)} aria-label="Sumar"><Plus className="size-3" /></Button></div>
-                <div className="text-right tabular-nums"><p className="font-medium">{fmtUsd(l.qty * l.price)}</p><p className="text-xs text-muted-foreground">{fmtVes(l.qty * l.price * rate)}</p></div>
-                <Button size="icon" variant="ghost" onClick={() => setQty(l.sku, 0)} aria-label="Quitar"><Trash2 className="size-4" /></Button>
-              </div>))}
-          </CardContent></Card>
-        </div>
-        <Card className="h-fit"><CardHeader><CardTitle className="text-base">Cobro</CardTitle></CardHeader><CardContent className="space-y-4 text-sm">
-          <div className="rounded-md bg-primary p-4 text-primary-foreground"><p className="text-xs opacity-80">Total</p><p className="text-2xl font-semibold tabular-nums">{fmtUsd(total)}</p><p className="tabular-nums opacity-90">{fmtVes(total * rate)}</p></div>
-          <div className="space-y-2"><select className="h-9 w-full rounded-md border border-input bg-card px-3" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)} aria-label="Método de pago">{methods.map((m) => <option key={m}>{m}</option>)}</select>
-            <div className="flex gap-2"><Input type="number" step="0.01" placeholder={`Monto en ${cur}`} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Monto" />
-              <Button variant="outline" onClick={() => setAmount(String(cur === "USD" ? sum.remainingUsd : +(sum.remainingUsd * rate).toFixed(2)))}>Restante</Button><Button onClick={addPayment}>Agregar</Button></div></div>
-          {payments.map((p, i) => <div key={i} className="flex justify-between rounded border px-3 py-1.5"><span>{p.method}</span><span className="flex items-center gap-2 tabular-nums">{p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}<button onClick={() => setPayments((ps) => ps.filter((_, j) => j !== i))} aria-label="Quitar pago"><Trash2 className="size-3.5" /></button></span></div>)}
-          <div className="space-y-1 border-t pt-3 tabular-nums">
-            <div className="flex justify-between"><span>Pagado</span><span>{fmtUsd(sum.paidUsd)} · {fmtVes(sum.paidUsd * rate)}</span></div>
-            <div className={`flex justify-between font-semibold ${sum.remainingUsd > 0 ? "text-destructive" : ""}`}><span>Restante</span><span>{fmtUsd(sum.remainingUsd)} · {fmtVes(sum.remainingUsd * rate)}</span></div>
-            {sum.changeUsd > 0 && <div className="flex justify-between font-semibold text-success"><span>Vuelto</span><span>{fmtUsd(sum.changeUsd)} · {fmtVes(sum.changeUsd * rate)}</span></div>}
+          <div className="relative">
+            <Input
+              autoFocus
+              placeholder="Buscar producto por código o nombre…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Buscar producto"
+            />
+            {term.length > 0 && (
+              <div className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-md border bg-popover shadow-md">
+                {searchResults.length === 0 ? (
+                  <p className="px-3 py-3 text-sm text-muted-foreground">
+                    Sin resultados para "{term}"
+                  </p>
+                ) : (
+                  searchResults.slice(0, 10).map((p) => {
+                    const blocked = p.pricePending || p.salePrice <= 0 || p.currentStock <= 0;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => addProductToCart(p)}
+                        className={`flex w-full items-center justify-between gap-3 border-b px-3 py-2 text-left text-sm last:border-b-0 ${
+                          blocked ? "bg-muted/40 text-muted-foreground" : "hover:bg-accent"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">
+                            <span className="mr-1.5 font-mono text-xs text-muted-foreground">
+                              {p.code}
+                            </span>
+                            {p.name}
+                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="tabular-nums">
+                              Stock: {p.currentStock} {p.baseUnitAbbreviation}
+                            </span>
+                            {p.pricePending && (
+                              <Badge variant="outline" className="border-warning text-warning">
+                                Precio pendiente
+                              </Badge>
+                            )}
+                            {!p.pricePending && p.currentStock <= 0 && (
+                              <Badge variant="destructive">Sin stock</Badge>
+                            )}
+                            {!p.pricePending && p.offerPriceUsd !== null && (
+                              <Badge variant="secondary" className="gap-1">
+                                <Tag className="size-3" />
+                                Oferta USD: {fmtUsd(p.offerPriceUsd)}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <p className="font-semibold text-foreground">
+                            {p.pricePending ? "—" : fmtUsd(p.salePrice)}
+                          </p>
+                          {!p.pricePending && rate > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              {fmtVes(p.salePrice * rate)}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </div>
-          <Button className="w-full" size="lg" onClick={confirm} disabled={!cart.length || sum.remainingUsd > 0}>Confirmar venta</Button>
-        </CardContent></Card>
+
+          {hasAnyOfferProduct && !usdOfferEligible && (
+            <div className="rounded-md border border-warning bg-warning/10 px-3 py-2 text-xs text-foreground">
+              {hasVesPayment
+                ? "El precio de oferta en divisas aplica solo para pagos 100% USD. Al combinar o pagar en Bs., se aplica el precio regular."
+                : "El método seleccionado es en Bs. El precio de oferta aplica solo para pagos 100% USD."}
+            </div>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Carrito</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {pricedLines.length === 0 && (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Agrega productos con el buscador
+                </p>
+              )}
+              {pricedLines.map(({ line, unitInfo, pricing }, index) => {
+                const sellableUnits = line.product.units.filter((u) => u.canSell);
+                return (
+                  <div
+                    key={`${line.product.id}-${line.productUnitId ?? "base"}-${index}`}
+                    className="space-y-2 border-b pb-3 text-sm last:border-b-0 last:pb-0"
+                  >
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate font-medium">{line.product.name}</p>
+                          {pricing.offerApplied && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Oferta USD
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {fmtUsd(pricing.effectiveUnitPrice)} / {unitInfo.abbreviation} · disp.{" "}
+                          {line.product.currentStock} {line.product.baseUnitAbbreviation}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="size-7"
+                          onClick={() => updateLineQty(index, +(line.quantity - 1).toFixed(4))}
+                          aria-label="Restar"
+                        >
+                          <Minus className="size-3" />
+                        </Button>
+                        <Input
+                          className="h-7 w-16 text-center tabular-nums"
+                          type="number"
+                          step={unitInfo.allowsFraction ? "0.1" : "1"}
+                          min="0"
+                          value={line.quantity}
+                          onChange={(e) => updateLineQty(index, Number(e.target.value))}
+                        />
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="size-7"
+                          onClick={() => updateLineQty(index, +(line.quantity + 1).toFixed(4))}
+                          aria-label="Sumar"
+                        >
+                          <Plus className="size-3" />
+                        </Button>
+                      </div>
+
+                      <div className="text-right tabular-nums">
+                        <p className="font-medium">{fmtUsd(pricing.lineTotal)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {fmtVes(pricing.lineTotal * rate)}
+                        </p>
+                      </div>
+
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => updateLineQty(index, 0)}
+                        aria-label="Quitar"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+
+                    {(sellableUnits.length > 0 || isAdmin) && (
+                      <div className="flex flex-wrap items-center gap-3 pl-1 text-xs">
+                        {sellableUnits.length > 0 && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-muted-foreground">Presentación:</span>
+                            <select
+                              aria-label={`Presentación ${line.product.name}`}
+                              className="h-7 rounded border border-input bg-card px-2 text-xs"
+                              value={line.productUnitId ?? ""}
+                              onChange={(e) =>
+                                updateLineUnit(
+                                  index,
+                                  e.target.value === "" ? null : Number(e.target.value),
+                                )
+                              }
+                            >
+                              <option value="">
+                                {line.product.baseUnitName} ({line.product.baseUnitAbbreviation})
+                              </option>
+                              {sellableUnits.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.unitName} (×{u.conversionFactorToBase}{" "}
+                                  {line.product.baseUnitAbbreviation})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        {isAdmin && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-muted-foreground">Precio negociado (USD):</span>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              placeholder={String(pricing.catalogUnitPrice)}
+                              aria-label={`Precio negociado ${line.product.name}`}
+                              className="h-7 w-24 text-xs tabular-nums"
+                              value={line.negotiatedUnitPriceUsd ?? ""}
+                              onChange={(e) =>
+                                updateLineNegotiatedPrice(index, e.target.value)
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle className="text-base">Cobro</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <div className="rounded-md bg-primary p-4 text-primary-foreground">
+              <p className="text-xs opacity-80">Total</p>
+              <p className="text-2xl font-semibold tabular-nums">{fmtUsd(totalUsd)}</p>
+              <p className="tabular-nums opacity-90">{fmtVes(totalUsd * rate)}</p>
+            </div>
+
+            <div className="space-y-2">
+              <select
+                className="h-9 w-full rounded-md border border-input bg-card px-3"
+                value={activeMethod?.id ?? ""}
+                onChange={(e) => setSelectedMethodId(Number(e.target.value))}
+                aria-label="Método de pago"
+              >
+                {paymentMethods.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.currency})
+                  </option>
+                ))}
+              </select>
+
+              <Input
+                placeholder="Referencia (opcional)"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                maxLength={120}
+                aria-label="Referencia de pago"
+              />
+
+              <div className="flex gap-2">
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder={`Monto en ${activeMethod?.currency ?? "USD"}`}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  aria-label="Monto"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    setAmount(
+                      String(
+                        (activeMethod?.currency ?? "USD") === "USD"
+                          ? sum.remainingUsd
+                          : +(sum.remainingUsd * rate).toFixed(2),
+                      ),
+                    )
+                  }
+                >
+                  Restante
+                </Button>
+                <Button type="button" onClick={addPayment}>
+                  Agregar
+                </Button>
+              </div>
+            </div>
+
+            {payments.map((p, i) => (
+              <div
+                key={`${p.paymentMethodId}-${i}`}
+                className="flex items-center justify-between rounded border px-3 py-1.5"
+              >
+                <div>
+                  <span>{p.paymentMethodName}</span>
+                  {p.reference && (
+                    <span className="ml-1.5 text-xs text-muted-foreground">
+                      ({p.reference})
+                    </span>
+                  )}
+                </div>
+                <span className="flex items-center gap-2 tabular-nums">
+                  {p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}
+                  <button
+                    type="button"
+                    onClick={() => setPayments((ps) => ps.filter((_, j) => j !== i))}
+                    aria-label="Quitar pago"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </span>
+              </div>
+            ))}
+
+            <div className="space-y-1 border-t pt-3 tabular-nums">
+              <div className="flex justify-between">
+                <span>Pagado</span>
+                <span>
+                  {fmtUsd(sum.paidUsd)} · {fmtVes(sum.paidUsd * rate)}
+                </span>
+              </div>
+              <div
+                className={`flex justify-between font-semibold ${
+                  sum.remainingUsd > 0 ? "text-destructive" : ""
+                }`}
+              >
+                <span>Restante</span>
+                <span>
+                  {fmtUsd(sum.remainingUsd)} · {fmtVes(sum.remainingUsd * rate)}
+                </span>
+              </div>
+              {sum.changeUsd > 0 && (
+                <div className="flex justify-between font-semibold text-success">
+                  <span>Vuelto</span>
+                  <span>
+                    {fmtUsd(sum.changeUsd)} · {fmtVes(sum.changeUsd * rate)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <Button
+              className="w-full"
+              size="lg"
+              onClick={confirmSale}
+              disabled={!cart.length || sum.remainingUsd > 0 || createSaleMutation.isPending}
+            >
+              {createSaleMutation.isPending ? "Procesando..." : "Confirmar venta"}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
-      <Dialog open={!!receipt} onOpenChange={(o) => !o && setReceipt(null)}>
-        <DialogContent><DialogHeader><DialogTitle>Comprobante de venta #{receipt?.id}</DialogTitle></DialogHeader>
-          {receipt && <div className="space-y-2 text-sm tabular-nums">
-            <p className="text-xs text-muted-foreground">{receipt.date.replace("T", " ")} · {receipt.user} · Tasa {fmtVes(receipt.rate)}</p>
-            {receipt.lines.map((l) => <div key={l.sku} className="flex justify-between"><span>{l.qty} × {l.name}</span><span>{fmtUsd(l.qty * l.price)}</span></div>)}
-            <div className="flex justify-between border-t pt-2 font-semibold"><span>Total</span><span>{fmtUsd(receipt.totalUsd)} · {fmtVes(receipt.totalUsd * receipt.rate)}</span></div>
-            {receipt.payments.map((p, i) => <div key={i} className="flex justify-between text-muted-foreground"><span>{p.method}</span><span>{p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}</span></div>)}
-            {receipt.changeUsd > 0 && <div className="flex justify-between font-medium"><span>Vuelto</span><span>{fmtUsd(receipt.changeUsd)}</span></div>}
-            <p className="text-xs text-muted-foreground">Stock descontado del inventario.</p></div>}
-          <DialogFooter><Button onClick={() => setReceipt(null)}>Nueva venta</Button></DialogFooter></DialogContent>
-      </Dialog>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="text-base">Ventas de hoy</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {todaySales.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              Aún no hay ventas registradas hoy.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Comprobante</TableHead>
+                  <TableHead>Hora</TableHead>
+                  <TableHead>Cajero</TableHead>
+                  <TableHead>Moneda</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {todaySales.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-mono text-xs font-medium">
+                      {s.receiptNumber}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {fmtDate(s.registeredAt)}
+                    </TableCell>
+                    <TableCell className="text-xs">{s.createdByFullName}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{s.currency}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      {s.saleStatus === "CANCELLED" ? (
+                        <Badge variant="destructive">Anulada</Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-emerald-600 text-emerald-700">
+                          Confirmada
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <div className="font-medium">{fmtUsd(s.totalAmountUsd)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {fmtVes(s.totalVes)}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openReceiptById(s.id)}
+                        >
+                          <Receipt className="mr-1 size-3.5" />
+                          Comprobante
+                        </Button>
+                        {isAdmin && s.saleStatus === "CONFIRMED" && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => setCancelTarget(s)}
+                          >
+                            <Ban className="mr-1 size-3.5" />
+                            Anular
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <SaleReceiptDialog
+        sale={receipt}
+        open={!!receipt}
+        onOpenChange={(open) => !open && setReceipt(null)}
+        closeLabel="Nueva venta"
+        canCancel={isAdmin}
+        onRequestCancel={(sale) => {
+          setReceipt(null);
+          setCancelTarget({
+            id: sale.id,
+            receiptNumber: sale.receiptNumber,
+            saleDate: sale.saleDate,
+            registeredAt: sale.registeredAt,
+            currency: sale.currency,
+            exchangeRateValue: sale.exchangeRateValue,
+            totalOriginalAmount: sale.totalOriginalAmount,
+            totalAmountUsd: sale.totalAmountUsd,
+            totalVes: sale.totalVes,
+            paymentCondition: sale.paymentCondition,
+            saleStatus: sale.saleStatus,
+            createdByUsername: sale.createdByUsername,
+            createdByFullName: sale.createdByFullName,
+            itemsCount: sale.items.length,
+            cancelledAt: sale.cancelledAt,
+            cancellationReason: sale.cancellationReason,
+          });
+        }}
+      />
+
+      {isAdmin && (
+        <CancelSaleDialog
+          sale={cancelTarget}
+          open={!!cancelTarget}
+          onOpenChange={(open) => !open && setCancelTarget(null)}
+          onCancelled={(updated) => {
+            setReceipt(updated);
+            queryClient.invalidateQueries({ queryKey: ["sales"] });
+            queryClient.invalidateQueries({ queryKey: ["products"] });
+            queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
+            queryClient.invalidateQueries({ queryKey: ["inventory-movements"] });
+          }}
+        />
+      )}
     </>
   );
 }

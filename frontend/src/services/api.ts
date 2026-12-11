@@ -656,3 +656,173 @@ export function fetchImportBatches(): Promise<ImportBatchSummaryDto[]> {
 export function fetchImportBatchDetail(id: number): Promise<ImportBatchDetailDto> {
   return apiRequest<ImportBatchDetailDto>(`/api/imports/batches/${id}`);
 }
+
+// --- POS de Contado, Métodos de Pago, Anulación y Resumen Diario de Caja ---
+
+export type PaymentMethodDto = {
+  id: number;
+  name: string;
+  currency: "USD" | "VES";
+  active: boolean;
+};
+
+export type SaleCurrency = "USD" | "VES" | "MIXED";
+export type PaymentCondition = "CASH" | "CREDIT";
+export type SaleStatus = "CONFIRMED" | "CANCELLED";
+
+export type CreateSaleItemPayload = {
+  productId: number;
+  productUnitId?: number | null;
+  quantity: number;
+  negotiatedUnitPriceUsd?: number | null;
+};
+
+export type CreateSalePaymentPayload = {
+  paymentMethodId: number;
+  amount: number;
+  reference?: string | null;
+};
+
+export type CreateSalePayload = {
+  items: CreateSaleItemPayload[];
+  payments: CreateSalePaymentPayload[];
+};
+
+export type CancelSalePayload = {
+  reason: string;
+};
+
+export type SaleSummaryDto = {
+  id: number;
+  receiptNumber: string;
+  saleDate: string;
+  registeredAt: string;
+  currency: SaleCurrency;
+  exchangeRateValue: number;
+  totalOriginalAmount: number;
+  totalAmountUsd: number;
+  totalVes: number;
+  paymentCondition: PaymentCondition;
+  saleStatus: SaleStatus;
+  createdByUsername: string;
+  createdByFullName: string;
+  itemsCount: number;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+};
+
+export type SaleItemDto = {
+  id: number;
+  productId: number;
+  productCode: string;
+  productName: string;
+  productUnitId: number | null;
+  unitName: string;
+  unitAbbreviation: string;
+  quantityEntered: number;
+  conversionFactorSnapshot: number;
+  quantityBase: number;
+  catalogUnitPrice: number;
+  negotiatedUnitPrice: number | null;
+  effectiveUnitPrice: number;
+  offerApplied: boolean;
+  authorizedByUsername: string | null;
+  historicalUnitCostBaseUsd: number | null;
+  effectiveMarkupPct: number | null;
+  lineTotal: number;
+};
+
+export type SalePaymentDto = {
+  id: number;
+  paymentMethodId: number;
+  paymentMethodName: string;
+  currency: "USD" | "VES";
+  amount: number;
+  exchangeRateValue: number;
+  amountReferenceUsd: number;
+  paidAt: string;
+  reference: string | null;
+};
+
+export type SaleDetailDto = {
+  id: number;
+  receiptNumber: string;
+  saleDate: string;
+  registeredAt: string;
+  currency: SaleCurrency;
+  exchangeRateValue: number;
+  totalOriginalAmount: number;
+  totalAmountUsd: number;
+  totalVes: number;
+  paidUsd: number;
+  changeUsd: number;
+  changeVes: number;
+  paymentCondition: PaymentCondition;
+  saleStatus: SaleStatus;
+  createdByUsername: string;
+  createdByFullName: string;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  items: SaleItemDto[];
+  payments: SalePaymentDto[];
+};
+
+export type PaymentMethodSummaryDto = {
+  paymentMethodId: number;
+  paymentMethodName: string;
+  currency: "USD" | "VES";
+  paymentCount: number;
+  totalOriginalAmount: number;
+  totalReferenceUsd: number;
+};
+
+export type CashDailySummaryDto = {
+  date: string;
+  confirmedSalesCount: number;
+  cancelledSalesCount: number;
+  totalSalesUsd: number;
+  totalSalesVes: number;
+  totalCollectedUsd: number;
+  totalCollectedVes: number;
+  totalCollectedReferenceUsd: number;
+  byPaymentMethod: PaymentMethodSummaryDto[];
+};
+
+export function fetchPaymentMethods(): Promise<PaymentMethodDto[]> {
+  return apiRequest<PaymentMethodDto[]>("/api/payment-methods");
+}
+
+export function createSale(payload: CreateSalePayload): Promise<SaleDetailDto> {
+  return apiRequest<SaleDetailDto>("/api/sales", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function fetchSales(params: { date?: string; status?: SaleStatus } = {}): Promise<SaleSummaryDto[]> {
+  const search = new URLSearchParams();
+  if (params.date) {
+    search.set("date", params.date);
+  }
+  if (params.status) {
+    search.set("status", params.status);
+  }
+  const query = search.toString();
+  return apiRequest<SaleSummaryDto[]>(`/api/sales${query ? `?${query}` : ""}`);
+}
+
+export function fetchSaleDetail(id: number): Promise<SaleDetailDto> {
+  return apiRequest<SaleDetailDto>(`/api/sales/${id}`);
+}
+
+export function cancelSale(id: number, payload: CancelSalePayload): Promise<SaleDetailDto> {
+  return apiRequest<SaleDetailDto>(`/api/sales/${id}/cancel`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function fetchCashDailySummary(date?: string): Promise<CashDailySummaryDto> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : "";
+  return apiRequest<CashDailySummaryDto>(`/api/cash-summary${query}`);
+}
