@@ -8,7 +8,7 @@
 | **2** | `02-catalogo-buscador` | Categorías, unidades, `products` (código manual/auto, costo 6 dec, margen 40%, `offer_price_usd`), `product_units` y buscador rápido de mostrador. | `01` | Completado |
 | **3** | `03-inventario-movimientos` | `product_stock`, entradas/salidas/ajustes manuales (solo Admin), bloqueo de stock negativo, kardex y alertas de stock bajo. | `02` | Completado |
 | **4** | `04-importacion-excel` | Plantilla `.xlsx`/`.csv`, previsualización con validación, omisión de duplicados, "Precio pendiente" y stock inicial auditable. | `03` | Completado |
-| **5** | `05-pos-contado-caja` | Carrito POS, cobro de contado en USD, VES o **pagos mixtos** (`sale_payments`), sugerencia `offer_price_usd` (100% USD), negociación exclusiva Admin, comprobante imprimible, anulación y Resumen Diario de Caja. | `03` | Pendiente |negociación exclusiva Admin, comprobante imprimible, anulación y Resumen Diario de Caja. | `03` | Pendiente |
+| **5** | `05-pos-contado-caja` | Carrito POS, cobro de contado en USD, VES o **pagos mixtos** (`sale_payments`), sugerencia `offer_price_usd` (100% USD), negociación exclusiva Admin, comprobante imprimible, anulación y Resumen Diario de Caja. | `03` | Completado |
 | **6** | `06-clientes-cxc` | CRUD Clientes, ventas a crédito en moneda única (`accounts_receivable`), abonos parciales/totales (`customer_payments`) y vista `x cobrar`. | `05` | Pendiente |
 | **7** | `07-compras-cxp` | CRUD Proveedores, compras contado/crédito (`DRAFT` → `CONFIRMED` → `CANCELLED`), entrada automática a inventario, `accounts_payable`, abonos y alertas de vencimiento. | `03` | Pendiente |
 
