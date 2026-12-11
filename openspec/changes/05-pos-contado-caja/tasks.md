@@ -26,6 +26,10 @@
 - [x] 3.4 Migrar `frontend/src/routes/index.tsx` (Dashboard + Resumen Diario de Caja, `<AdminOnly>`) a TanStack Query y la API real (eliminando `useStore()`): KPIs reales del día, Resumen Diario de Caja con selector de fecha, totales por moneda (`USD`/`VES`) y tabla por método de pago, tabla de últimos movimientos de inventario, ventas recientes (con ver comprobante y anular) y alertas de stock bajo.
 - [x] 3.5 Crear `frontend/src/test/pos.test.tsx` y `frontend/src/test/dashboard.test.tsx` (y actualizar `frontend/src/test/payments.test.ts`), cubriendo: carga de los 6 métodos reales, oferta divisas 100% USD vs. recálculo a precio regular en pago mixto, bloqueo de `"Precio pendiente"`, ausencia de controles de negociación y anulación para `OPERATOR`, negociación y anulación para `ADMIN`, comprobante imprimible con identidad Ferretería V&M, y Resumen Diario de Caja real en `/`; ejecutar `npx tsc --noEmit`, `npm test` y `npm run build` sin errores.
 
+
+## Correciones
+- [x] Un detalle en la sección de POS en el carrito: permitir borrar el número en el input de cantidad y escribir el número preferido sin eliminar el producto del carrito; la única forma de borrar el producto es mediante el botón de eliminar (`Quitar`).
+
 ## Workflow follow-up
 
 - Al concluir y verificar todas las pruebas de backend y el build de frontend en la fase `apply`, archivar el cambio con OpenSpec (`archive`), sincronizar `openspec/specs/` y marcar `05-pos-contado-caja` como `Completado` en `docs/mvp-backlog.md`.

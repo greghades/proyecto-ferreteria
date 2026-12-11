@@ -366,4 +366,30 @@ describe("POS /pos conectado a la API real", () => {
     expect(sentBody.items[0].negotiatedUnitPriceUsd).toBe(14);
     expect(sentBody.payments).toHaveLength(2);
   });
+
+  it("permite borrar y reescribir la cantidad en el carrito sin eliminar el producto y solo elimina con el botón Quitar", async () => {
+    renderPos("OPERATOR");
+
+    const searchInput = await screen.findByLabelText("Buscar producto");
+    fireEvent.change(searchInput, { target: { value: "Taladro" } });
+    await screen.findByText("Taladro Percutor");
+    fireEvent.click(screen.getByText("Taladro Percutor"));
+
+    const qtyInput = await screen.findByLabelText("Cantidad Taladro Percutor");
+    expect(qtyInput).toHaveValue(1);
+
+    // Borrar el número no elimina el producto del carrito
+    fireEvent.change(qtyInput, { target: { value: "" } });
+    expect(screen.getByLabelText("Cantidad Taladro Percutor")).toHaveValue(null);
+    expect(screen.getByRole("button", { name: "Confirmar venta" })).toBeDisabled();
+
+    // Escribir un nuevo número actualiza la cantidad normalmente
+    fireEvent.change(qtyInput, { target: { value: "3" } });
+    expect(screen.getByLabelText("Cantidad Taladro Percutor")).toHaveValue(3);
+
+    // Solo el botón de eliminar (Quitar) remueve el producto del carrito
+    fireEvent.click(screen.getByRole("button", { name: "Quitar" }));
+    expect(screen.queryByLabelText("Cantidad Taladro Percutor")).toBeNull();
+    expect(screen.getByText("Agrega productos con el buscador")).toBeInTheDocument();
+  });
 });

@@ -42,6 +42,7 @@ type CartLine = {
   product: ProductDto;
   productUnitId: number | null;
   quantity: number;
+  quantityInput: string;
   negotiatedUnitPriceUsd: number | null;
 };
 
@@ -175,19 +176,20 @@ function Pos() {
         product,
         productUnitId: null,
         quantity: 1,
+        quantityInput: "1",
         negotiatedUnitPriceUsd: null,
       },
     ]);
     setQ("");
   };
 
+  const removeLine = (index: number) => {
+    setCart((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
   const updateLineQty = (index: number, nextQty: number) => {
     const line = cart[index];
-    if (!line) return;
-    if (nextQty <= 0) {
-      setCart((prev) => prev.filter((_, idx) => idx !== index));
-      return;
-    }
+    if (!line || nextQty <= 0) return;
     const unitInfo = getLineUnitInfo(line.product, line.productUnitId);
     if (!unitInfo.allowsFraction && !Number.isInteger(nextQty)) {
       toast.error(`"${line.product.name}" no permite cantidades fraccionadas`);
@@ -201,7 +203,53 @@ function Pos() {
       return;
     }
     setCart((prev) =>
-      prev.map((l, idx) => (idx === index ? { ...l, quantity: nextQty } : l)),
+      prev.map((l, idx) =>
+        idx === index
+          ? { ...l, quantity: nextQty, quantityInput: String(nextQty) }
+          : l,
+      ),
+    );
+  };
+
+  const handleQuantityInputChange = (index: number, raw: string) => {
+    const line = cart[index];
+    if (!line) return;
+    if (raw.trim() === "") {
+      setCart((prev) =>
+        prev.map((l, idx) =>
+          idx === index ? { ...l, quantity: 0, quantityInput: "" } : l,
+        ),
+      );
+      return;
+    }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return;
+    }
+    if (parsed === 0) {
+      setCart((prev) =>
+        prev.map((l, idx) =>
+          idx === index ? { ...l, quantity: 0, quantityInput: raw } : l,
+        ),
+      );
+      return;
+    }
+    const unitInfo = getLineUnitInfo(line.product, line.productUnitId);
+    if (!unitInfo.allowsFraction && !Number.isInteger(parsed)) {
+      toast.error(`"${line.product.name}" no permite cantidades fraccionadas`);
+      return;
+    }
+    const neededBase = +(parsed * unitInfo.conversionFactor).toFixed(4);
+    if (neededBase > line.product.currentStock) {
+      toast.error(
+        `Solo hay ${line.product.currentStock} ${line.product.baseUnitAbbreviation} disponibles`,
+      );
+      return;
+    }
+    setCart((prev) =>
+      prev.map((l, idx) =>
+        idx === index ? { ...l, quantity: parsed, quantityInput: raw } : l,
+      ),
     );
   };
 
@@ -285,6 +333,10 @@ function Pos() {
   const confirmSale = () => {
     if (!cart.length) {
       toast.error("Carrito vacío");
+      return;
+    }
+    if (cart.some((l) => l.quantity <= 0)) {
+      toast.error("Ingresa una cantidad válida mayor a cero para todos los productos");
       return;
     }
     if (sum.remainingUsd > 0) {
@@ -444,6 +496,7 @@ function Pos() {
                           size="icon"
                           variant="outline"
                           className="size-7"
+                          disabled={line.quantity <= 1}
                           onClick={() => updateLineQty(index, +(line.quantity - 1).toFixed(4))}
                           aria-label="Restar"
                         >
@@ -453,9 +506,10 @@ function Pos() {
                           className="h-7 w-16 text-center tabular-nums"
                           type="number"
                           step={unitInfo.allowsFraction ? "0.1" : "1"}
-                          min="0"
-                          value={line.quantity}
-                          onChange={(e) => updateLineQty(index, Number(e.target.value))}
+                          min={unitInfo.allowsFraction ? "0.01" : "1"}
+                          aria-label={`Cantidad ${line.product.name}`}
+                          value={line.quantityInput}
+                          onChange={(e) => handleQuantityInputChange(index, e.target.value)}
                         />
                         <Button
                           size="icon"
@@ -478,7 +532,7 @@ function Pos() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        onClick={() => updateLineQty(index, 0)}
+                        onClick={() => removeLine(index)}
                         aria-label="Quitar"
                       >
                         <Trash2 className="size-4" />
@@ -660,7 +714,12 @@ function Pos() {
               className="w-full"
               size="lg"
               onClick={confirmSale}
-              disabled={!cart.length || sum.remainingUsd > 0 || createSaleMutation.isPending}
+              disabled={
+                !cart.length ||
+                cart.some((l) => l.quantity <= 0) ||
+                sum.remainingUsd > 0 ||
+                createSaleMutation.isPending
+              }
             >
               {createSaleMutation.isPending ? "Procesando..." : "Confirmar venta"}
             </Button>
