@@ -21,6 +21,8 @@ public record SaleSummaryResponse(
         BigDecimal totalVes,
         PaymentCondition paymentCondition,
         SaleStatus saleStatus,
+        Long customerId,
+        String customerName,
         String createdByUsername,
         String createdByFullName,
         int itemsCount,
@@ -28,6 +30,10 @@ public record SaleSummaryResponse(
         String cancellationReason) {
 
     public static SaleSummaryResponse from(Sale sale) {
+        return from(sale, null);
+    }
+
+    public static SaleSummaryResponse from(Sale sale, String customerName) {
         BigDecimal totalVes = sale.getTotalAmountUsd()
                 .multiply(sale.getExchangeRateValue())
                 .setScale(4, RoundingMode.HALF_UP);
@@ -43,6 +49,8 @@ public record SaleSummaryResponse(
                 totalVes,
                 sale.getPaymentCondition(),
                 sale.getSaleStatus(),
+                sale.getCustomerId(),
+                customerName,
                 sale.getCreatedByUser().getUsername(),
                 sale.getCreatedByUser().getFullName(),
                 sale.getItems().size(),

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Plus, Minus, Receipt, Ban, Tag } from "lucide-react";
+import { Trash2, Plus, Minus, Receipt, Ban, Tag, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, meta } from "@/components/app/AppShell";
 import { SaleReceiptDialog } from "@/components/app/SaleReceiptDialog";
@@ -10,7 +10,9 @@ import { useAuth } from "@/lib/auth";
 import { isUsdOfferEligible, paymentSummary, resolveCartLinePricing } from "@/lib/payments";
 import { fmtDate, fmtUsd, fmtVes } from "@/lib/store";
 import {
+  createCustomer,
   createSale,
+  fetchCustomers,
   fetchPaymentMethods,
   fetchProducts,
   fetchSaleDetail,
@@ -23,6 +25,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -89,6 +98,14 @@ function Pos() {
 
   const [q, setQ] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [paymentCondition, setPaymentCondition] = useState<"CASH" | "CREDIT">("CASH");
+  const [creditCurrency, setCreditCurrency] = useState<"USD" | "VES">("USD");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | "">("");
+  const [dueDate, setDueDate] = useState("");
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickName, setQuickName] = useState("");
+  const [quickDoc, setQuickDoc] = useState("");
+  const [quickPhone, setQuickPhone] = useState("");
   const [payments, setPayments] = useState<AddedPayment[]>([]);
   const [selectedMethodId, setSelectedMethodId] = useState<number | "">("");
   const [amount, setAmount] = useState("");
@@ -99,6 +116,11 @@ function Pos() {
   const { data: paymentMethods = [] } = useQuery({
     queryKey: ["payment-methods"],
     queryFn: fetchPaymentMethods,
+  });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ["customers", "active"],
+    queryFn: () => fetchCustomers(),
   });
 
   const activeMethod: PaymentMethodDto | undefined = useMemo(() => {
@@ -118,12 +140,15 @@ function Pos() {
     queryFn: () => fetchSales({ date: todayStr }),
   });
 
-  const usdOfferEligible = isUsdOfferEligible(
-    payments,
-    activeMethod?.currency ?? "USD",
-  );
+  const usdOfferEligible =
+    paymentCondition === "CREDIT"
+      ? creditCurrency === "USD"
+      : isUsdOfferEligible(payments, activeMethod?.currency ?? "USD");
   const hasAnyOfferProduct = cart.some((line) => line.product.offerPriceUsd !== null);
-  const hasVesPayment = payments.some((p) => p.currency === "VES");
+  const hasVesPayment =
+    paymentCondition === "CREDIT"
+      ? creditCurrency === "VES"
+      : payments.some((p) => p.currency === "VES");
 
   const pricedLines = useMemo(() => {
     return cart.map((line) => {
@@ -311,19 +336,41 @@ function Pos() {
     setReference("");
   };
 
+  const quickCustomerMutation = useMutation({
+    mutationFn: createCustomer,
+    onSuccess: (created) => {
+      toast.success(`Cliente "${created.name}" registrado`);
+      queryClient.invalidateQueries({ queryKey: ["customers"] });
+      setSelectedCustomerId(created.id);
+      setQuickName("");
+      setQuickDoc("");
+      setQuickPhone("");
+      setQuickCustomerOpen(false);
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "No se pudo crear el cliente");
+    },
+  });
+
   const createSaleMutation = useMutation({
     mutationFn: createSale,
     onSuccess: (created) => {
-      toast.success(`Venta ${created.receiptNumber} confirmada`);
+      toast.success(
+        created.paymentCondition === "CREDIT"
+          ? `Venta a crédito ${created.receiptNumber} registrada`
+          : `Venta ${created.receiptNumber} confirmada`,
+      );
       setReceipt(created);
       setCart([]);
       setPayments([]);
       setAmount("");
       setReference("");
+      setDueDate("");
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["sales"] });
       queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
       queryClient.invalidateQueries({ queryKey: ["inventory-movements"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-receivable"] });
     },
     onError: (error: Error) => {
       toast.error(error.message || "No se pudo registrar la venta");
@@ -339,20 +386,40 @@ function Pos() {
       toast.error("Ingresa una cantidad válida mayor a cero para todos los productos");
       return;
     }
+
+    const itemsPayload = cart.map((line) => ({
+      productId: line.product.id,
+      productUnitId: line.productUnitId,
+      quantity: line.quantity,
+      negotiatedUnitPriceUsd:
+        isAdmin && line.negotiatedUnitPriceUsd !== null
+          ? line.negotiatedUnitPriceUsd
+          : null,
+    }));
+
+    if (paymentCondition === "CREDIT") {
+      if (!selectedCustomerId) {
+        toast.error("Selecciona un cliente para la venta a crédito");
+        return;
+      }
+      createSaleMutation.mutate({
+        items: itemsPayload,
+        payments: [],
+        paymentCondition: "CREDIT",
+        customerId: Number(selectedCustomerId),
+        currency: creditCurrency,
+        dueDate: dueDate || null,
+      });
+      return;
+    }
+
     if (sum.remainingUsd > 0) {
       toast.error("Falta saldo por cobrar");
       return;
     }
     createSaleMutation.mutate({
-      items: cart.map((line) => ({
-        productId: line.product.id,
-        productUnitId: line.productUnitId,
-        quantity: line.quantity,
-        negotiatedUnitPriceUsd:
-          isAdmin && line.negotiatedUnitPriceUsd !== null
-            ? line.negotiatedUnitPriceUsd
-            : null,
-      })),
+      items: itemsPayload,
+      paymentCondition: "CASH",
       payments: payments.map((p) => ({
         paymentMethodId: p.paymentMethodId,
         amount: p.amount,
@@ -599,130 +666,246 @@ function Pos() {
             <CardTitle className="text-base">Cobro</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Condición de venta">
+              <Button
+                type="button"
+                variant={paymentCondition === "CASH" ? "default" : "outline"}
+                onClick={() => setPaymentCondition("CASH")}
+              >
+                Contado
+              </Button>
+              <Button
+                type="button"
+                variant={paymentCondition === "CREDIT" ? "default" : "outline"}
+                onClick={() => setPaymentCondition("CREDIT")}
+              >
+                Crédito
+              </Button>
+            </div>
+
             <div className="rounded-md bg-primary p-4 text-primary-foreground">
               <p className="text-xs opacity-80">Total</p>
               <p className="text-2xl font-semibold tabular-nums">{fmtUsd(totalUsd)}</p>
               <p className="tabular-nums opacity-90">{fmtVes(totalUsd * rate)}</p>
             </div>
 
-            <div className="space-y-2">
-              <select
-                className="h-9 w-full rounded-md border border-input bg-card px-3"
-                value={activeMethod?.id ?? ""}
-                onChange={(e) => setSelectedMethodId(Number(e.target.value))}
-                aria-label="Método de pago"
-              >
-                {paymentMethods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.currency})
-                  </option>
-                ))}
-              </select>
+            {paymentCondition === "CREDIT" ? (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted-foreground" htmlFor="pos-customer">
+                      Cliente (obligatorio)
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => setQuickCustomerOpen(true)}
+                    >
+                      <UserPlus className="mr-1 size-3" />
+                      Nuevo cliente
+                    </Button>
+                  </div>
+                  <select
+                    id="pos-customer"
+                    aria-label="Cliente"
+                    className="h-9 w-full rounded-md border border-input bg-card px-3"
+                    value={selectedCustomerId}
+                    onChange={(e) =>
+                      setSelectedCustomerId(e.target.value ? Number(e.target.value) : "")
+                    }
+                  >
+                    <option value="">Seleccionar cliente...</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.documentId ? ` (${c.documentId})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <Input
-                placeholder="Referencia (opcional)"
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-                maxLength={120}
-                aria-label="Referencia de pago"
-              />
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground" htmlFor="pos-credit-currency">
+                    Moneda única del crédito (sin mezcla)
+                  </label>
+                  <select
+                    id="pos-credit-currency"
+                    aria-label="Moneda del crédito"
+                    className="h-9 w-full rounded-md border border-input bg-card px-3"
+                    value={creditCurrency}
+                    onChange={(e) => setCreditCurrency(e.target.value as "USD" | "VES")}
+                  >
+                    <option value="USD">USD (100% Divisas)</option>
+                    <option value="VES">VES (100% Bolívares)</option>
+                  </select>
+                </div>
 
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder={`Monto en ${activeMethod?.currency ?? "USD"}`}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  aria-label="Monto"
-                />
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground" htmlFor="pos-due-date">
+                    Fecha de vencimiento (opcional)
+                  </label>
+                  <Input
+                    id="pos-due-date"
+                    type="date"
+                    aria-label="Fecha de vencimiento"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                  />
+                </div>
+
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                  <p className="font-semibold">
+                    Saldo a generar:{" "}
+                    {creditCurrency === "USD"
+                      ? fmtUsd(totalUsd)
+                      : fmtVes(totalUsd * rate)}
+                  </p>
+                  <p className="mt-0.5">
+                    Los créditos se registran en moneda única ({creditCurrency}) y se abonan en{" "}
+                    <span className="font-medium">Cuentas por cobrar</span>.
+                  </p>
+                </div>
+
                 <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    setAmount(
-                      String(
-                        (activeMethod?.currency ?? "USD") === "USD"
-                          ? sum.remainingUsd
-                          : +(sum.remainingUsd * rate).toFixed(2),
-                      ),
-                    )
+                  className="w-full"
+                  size="lg"
+                  onClick={confirmSale}
+                  disabled={
+                    !cart.length ||
+                    cart.some((l) => l.quantity <= 0) ||
+                    !selectedCustomerId ||
+                    createSaleMutation.isPending
                   }
                 >
-                  Restante
-                </Button>
-                <Button type="button" onClick={addPayment}>
-                  Agregar
+                  {createSaleMutation.isPending
+                    ? "Procesando..."
+                    : "Confirmar venta a crédito"}
                 </Button>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <select
+                    className="h-9 w-full rounded-md border border-input bg-card px-3"
+                    value={activeMethod?.id ?? ""}
+                    onChange={(e) => setSelectedMethodId(Number(e.target.value))}
+                    aria-label="Método de pago"
+                  >
+                    {paymentMethods.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.currency})
+                      </option>
+                    ))}
+                  </select>
 
-            {payments.map((p, i) => (
-              <div
-                key={`${p.paymentMethodId}-${i}`}
-                className="flex items-center justify-between rounded border px-3 py-1.5"
-              >
-                <div>
-                  <span>{p.paymentMethodName}</span>
-                  {p.reference && (
-                    <span className="ml-1.5 text-xs text-muted-foreground">
-                      ({p.reference})
+                  <Input
+                    placeholder="Referencia (opcional)"
+                    value={reference}
+                    onChange={(e) => setReference(e.target.value)}
+                    maxLength={120}
+                    aria-label="Referencia de pago"
+                  />
+
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder={`Monto en ${activeMethod?.currency ?? "USD"}`}
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      aria-label="Monto"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setAmount(
+                          String(
+                            (activeMethod?.currency ?? "USD") === "USD"
+                              ? sum.remainingUsd
+                              : +(sum.remainingUsd * rate).toFixed(2),
+                          ),
+                        )
+                      }
+                    >
+                      Restante
+                    </Button>
+                    <Button type="button" onClick={addPayment}>
+                      Agregar
+                    </Button>
+                  </div>
+                </div>
+
+                {payments.map((p, i) => (
+                  <div
+                    key={`${p.paymentMethodId}-${i}`}
+                    className="flex items-center justify-between rounded border px-3 py-1.5"
+                  >
+                    <div>
+                      <span>{p.paymentMethodName}</span>
+                      {p.reference && (
+                        <span className="ml-1.5 text-xs text-muted-foreground">
+                          ({p.reference})
+                        </span>
+                      )}
+                    </div>
+                    <span className="flex items-center gap-2 tabular-nums">
+                      {p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}
+                      <button
+                        type="button"
+                        onClick={() => setPayments((ps) => ps.filter((_, j) => j !== i))}
+                        aria-label="Quitar pago"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
                     </span>
+                  </div>
+                ))}
+
+                <div className="space-y-1 border-t pt-3 tabular-nums">
+                  <div className="flex justify-between">
+                    <span>Pagado</span>
+                    <span>
+                      {fmtUsd(sum.paidUsd)} · {fmtVes(sum.paidUsd * rate)}
+                    </span>
+                  </div>
+                  <div
+                    className={`flex justify-between font-semibold ${
+                      sum.remainingUsd > 0 ? "text-destructive" : ""
+                    }`}
+                  >
+                    <span>Restante</span>
+                    <span>
+                      {fmtUsd(sum.remainingUsd)} · {fmtVes(sum.remainingUsd * rate)}
+                    </span>
+                  </div>
+                  {sum.changeUsd > 0 && (
+                    <div className="flex justify-between font-semibold text-success">
+                      <span>Vuelto</span>
+                      <span>
+                        {fmtUsd(sum.changeUsd)} · {fmtVes(sum.changeUsd * rate)}
+                      </span>
+                    </div>
                   )}
                 </div>
-                <span className="flex items-center gap-2 tabular-nums">
-                  {p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}
-                  <button
-                    type="button"
-                    onClick={() => setPayments((ps) => ps.filter((_, j) => j !== i))}
-                    aria-label="Quitar pago"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </span>
-              </div>
-            ))}
 
-            <div className="space-y-1 border-t pt-3 tabular-nums">
-              <div className="flex justify-between">
-                <span>Pagado</span>
-                <span>
-                  {fmtUsd(sum.paidUsd)} · {fmtVes(sum.paidUsd * rate)}
-                </span>
-              </div>
-              <div
-                className={`flex justify-between font-semibold ${
-                  sum.remainingUsd > 0 ? "text-destructive" : ""
-                }`}
-              >
-                <span>Restante</span>
-                <span>
-                  {fmtUsd(sum.remainingUsd)} · {fmtVes(sum.remainingUsd * rate)}
-                </span>
-              </div>
-              {sum.changeUsd > 0 && (
-                <div className="flex justify-between font-semibold text-success">
-                  <span>Vuelto</span>
-                  <span>
-                    {fmtUsd(sum.changeUsd)} · {fmtVes(sum.changeUsd * rate)}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <Button
-              className="w-full"
-              size="lg"
-              onClick={confirmSale}
-              disabled={
-                !cart.length ||
-                cart.some((l) => l.quantity <= 0) ||
-                sum.remainingUsd > 0 ||
-                createSaleMutation.isPending
-              }
-            >
-              {createSaleMutation.isPending ? "Procesando..." : "Confirmar venta"}
-            </Button>
+                <Button
+                  className="w-full"
+                  size="lg"
+                  onClick={confirmSale}
+                  disabled={
+                    !cart.length ||
+                    cart.some((l) => l.quantity <= 0) ||
+                    sum.remainingUsd > 0 ||
+                    createSaleMutation.isPending
+                  }
+                >
+                  {createSaleMutation.isPending ? "Procesando..." : "Confirmar venta"}
+                </Button>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -847,9 +1030,73 @@ function Pos() {
             queryClient.invalidateQueries({ queryKey: ["products"] });
             queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
             queryClient.invalidateQueries({ queryKey: ["inventory-movements"] });
+            queryClient.invalidateQueries({ queryKey: ["accounts-receivable"] });
           }}
         />
       )}
+
+      <Dialog open={quickCustomerOpen} onOpenChange={setQuickCustomerOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nuevo cliente rápido</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground" htmlFor="quick-cust-name">
+                Nombre o razón social *
+              </label>
+              <Input
+                id="quick-cust-name"
+                value={quickName}
+                onChange={(e) => setQuickName(e.target.value)}
+                placeholder="Ej. Constructora Los Andes C.A."
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground" htmlFor="quick-cust-doc">
+                  Cédula / RIF
+                </label>
+                <Input
+                  id="quick-cust-doc"
+                  value={quickDoc}
+                  onChange={(e) => setQuickDoc(e.target.value)}
+                  placeholder="V-12345678"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground" htmlFor="quick-cust-phone">
+                  Teléfono
+                </label>
+                <Input
+                  id="quick-cust-phone"
+                  value={quickPhone}
+                  onChange={(e) => setQuickPhone(e.target.value)}
+                  placeholder="0414-0000000"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setQuickCustomerOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!quickName.trim() || quickCustomerMutation.isPending}
+              onClick={() =>
+                quickCustomerMutation.mutate({
+                  name: quickName.trim(),
+                  documentId: quickDoc.trim() || null,
+                  phone: quickPhone.trim() || null,
+                })
+              }
+            >
+              {quickCustomerMutation.isPending ? "Guardando..." : "Guardar cliente"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

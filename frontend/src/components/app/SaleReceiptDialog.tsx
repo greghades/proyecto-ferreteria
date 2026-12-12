@@ -71,6 +71,11 @@ export function SaleReceiptDialog({
               </div>
               <div className="col-span-2 flex items-center justify-between pt-1">
                 <span>
+                  <span className="text-zinc-500">Condición: </span>
+                  <span className="font-medium">
+                    {sale.paymentCondition === "CREDIT" ? "Crédito" : "Contado"}
+                  </span>
+                  <span className="mx-1.5 text-zinc-400">·</span>
                   <span className="text-zinc-500">Moneda: </span>
                   <span className="font-medium">{sale.currency}</span>
                 </span>
@@ -84,6 +89,20 @@ export function SaleReceiptDialog({
                   </Badge>
                 )}
               </div>
+              {sale.customerName && (
+                <div className="col-span-2 flex items-center justify-between text-[11px]">
+                  <span>
+                    <span className="text-zinc-500">Cliente: </span>
+                    <span className="font-medium">{sale.customerName}</span>
+                  </span>
+                  {sale.dueDate && (
+                    <span>
+                      <span className="text-zinc-500">Vence: </span>
+                      <span>{sale.dueDate}</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {sale.saleStatus === "CANCELLED" && sale.cancellationReason && (
@@ -136,27 +155,35 @@ export function SaleReceiptDialog({
             </div>
 
             <div className="space-y-1 border-b border-dashed border-zinc-300 pb-2.5 tabular-nums">
-              <p className="text-[10px] font-semibold uppercase text-zinc-500">
-                Pagos recibidos
-              </p>
-              {sale.payments.map((p) => (
-                <div key={p.id} className="flex justify-between text-[11px]">
-                  <span>
-                    {p.paymentMethodName}
-                    {p.reference ? ` (Ref: ${p.reference})` : ""}
-                  </span>
-                  <span>
-                    {p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}
-                  </span>
-                </div>
-              ))}
-              {sale.changeUsd > 0 && (
-                <div className="flex justify-between pt-1 text-[11px] font-semibold text-emerald-700">
-                  <span>Vuelto</span>
-                  <span>
-                    {fmtUsd(sale.changeUsd)} · {fmtVes(sale.changeVes)}
-                  </span>
-                </div>
+              {sale.paymentCondition === "CREDIT" && sale.payments.length === 0 ? (
+                <p className="text-[11px] font-medium text-amber-700">
+                  Venta a crédito · Saldo pendiente en Cuentas por Cobrar ({sale.currency})
+                </p>
+              ) : (
+                <>
+                  <p className="text-[10px] font-semibold uppercase text-zinc-500">
+                    Pagos recibidos
+                  </p>
+                  {sale.payments.map((p) => (
+                    <div key={p.id} className="flex justify-between text-[11px]">
+                      <span>
+                        {p.paymentMethodName}
+                        {p.reference ? ` (Ref: ${p.reference})` : ""}
+                      </span>
+                      <span>
+                        {p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}
+                      </span>
+                    </div>
+                  ))}
+                  {sale.changeUsd > 0 && (
+                    <div className="flex justify-between pt-1 text-[11px] font-semibold text-emerald-700">
+                      <span>Vuelto</span>
+                      <span>
+                        {fmtUsd(sale.changeUsd)} · {fmtVes(sale.changeVes)}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

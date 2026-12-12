@@ -1,5 +1,9 @@
 package com.ferreteriavm.api.sales;
 
+import com.ferreteriavm.api.ar.AccountReceivable;
+import com.ferreteriavm.api.ar.AccountReceivableRepository;
+import com.ferreteriavm.api.ar.AccountReceivableStatus;
+import com.ferreteriavm.api.ar.CustomerPaymentRepository;
 import com.ferreteriavm.api.audit.AuditService;
 import com.ferreteriavm.api.auth.User;
 import com.ferreteriavm.api.auth.UserRepository;
@@ -9,6 +13,8 @@ import com.ferreteriavm.api.catalog.ProductUnit;
 import com.ferreteriavm.api.catalog.ProductUnitRepository;
 import com.ferreteriavm.api.common.BusinessException;
 import com.ferreteriavm.api.common.ResourceNotFoundException;
+import com.ferreteriavm.api.customer.Customer;
+import com.ferreteriavm.api.customer.CustomerRepository;
 import com.ferreteriavm.api.exchangerate.ExchangeRate;
 import com.ferreteriavm.api.exchangerate.ExchangeRateRepository;
 import com.ferreteriavm.api.inventory.InventoryService;
@@ -28,9 +34,12 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +58,9 @@ public class SaleService {
     private final UserRepository userRepository;
     private final InventoryService inventoryService;
     private final AuditService auditService;
+    private final CustomerRepository customerRepository;
+    private final AccountReceivableRepository accountReceivableRepository;
+    private final CustomerPaymentRepository customerPaymentRepository;
 
     public SaleService(
             SaleRepository saleRepository,
@@ -58,7 +70,10 @@ public class SaleService {
             ExchangeRateRepository exchangeRateRepository,
             UserRepository userRepository,
             InventoryService inventoryService,
-            AuditService auditService) {
+            AuditService auditService,
+            CustomerRepository customerRepository,
+            AccountReceivableRepository accountReceivableRepository,
+            CustomerPaymentRepository customerPaymentRepository) {
         this.saleRepository = saleRepository;
         this.productRepository = productRepository;
         this.productUnitRepository = productUnitRepository;
@@ -67,6 +82,9 @@ public class SaleService {
         this.userRepository = userRepository;
         this.inventoryService = inventoryService;
         this.auditService = auditService;
+        this.customerRepository = customerRepository;
+        this.accountReceivableRepository = accountReceivableRepository;
+        this.customerPaymentRepository = customerPaymentRepository;
     }
 
     @Transactional
@@ -84,46 +102,80 @@ public class SaleService {
                         "No existe una tasa de cambio registrada para procesar ventas"));
         BigDecimal exchangeRateValue = exchangeRate.getRateVesPerUsd().setScale(4, RoundingMode.HALF_UP);
 
-        // 1. Resolver métodos de pago y determinar moneda de la venta (USD, VES o MIXED)
-        List<ResolvedPayment> resolvedPayments = new ArrayList<>();
-        boolean hasUsd = false;
-        boolean hasVes = false;
-        for (CreateSalePaymentRequest payReq : request.payments()) {
-            PaymentMethod pm = paymentMethodRepository
-                    .findById(payReq.paymentMethodId())
-                    .orElseThrow(() -> new BusinessException(
-                            "Método de pago no encontrado: " + payReq.paymentMethodId()));
-            if (!pm.isActive()) {
-                throw new BusinessException("El método de pago " + pm.getName() + " está inactivo");
-            }
-            if ("USD".equalsIgnoreCase(pm.getCurrency())) {
-                hasUsd = true;
-            } else if ("VES".equalsIgnoreCase(pm.getCurrency())) {
-                hasVes = true;
-            } else {
-                throw new BusinessException("Moneda de método de pago no soportada: " + pm.getCurrency());
-            }
+        PaymentCondition paymentCondition =
+                request.paymentCondition() != null ? request.paymentCondition() : PaymentCondition.CASH;
 
-            BigDecimal amount = payReq.amount().setScale(4, RoundingMode.HALF_UP);
-            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new BusinessException("El monto del pago debe ser mayor a cero");
+        Customer customer = null;
+        if (request.customerId() != null) {
+            customer = customerRepository
+                    .findById(request.customerId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Cliente no encontrado: " + request.customerId()));
+            if (!customer.isActive()) {
+                throw new BusinessException(
+                        "El cliente \"" + customer.getName() + "\" está inactivo");
             }
-            BigDecimal amountReferenceUsd = "USD".equalsIgnoreCase(pm.getCurrency())
-                    ? amount
-                    : amount.divide(exchangeRateValue, 4, RoundingMode.HALF_UP);
-            String reference = payReq.reference() != null && !payReq.reference().isBlank()
-                    ? payReq.reference().trim()
-                    : null;
-            resolvedPayments.add(new ResolvedPayment(pm, amount, amountReferenceUsd, reference));
         }
 
+        List<ResolvedPayment> resolvedPayments = new ArrayList<>();
         SaleCurrency saleCurrency;
-        if (hasUsd && !hasVes) {
-            saleCurrency = SaleCurrency.USD;
-        } else if (!hasUsd && hasVes) {
-            saleCurrency = SaleCurrency.VES;
+
+        if (paymentCondition == PaymentCondition.CREDIT) {
+            if (customer == null) {
+                throw new BusinessException("Debe seleccionar un cliente para ventas a crédito");
+            }
+            if (request.currency() == null || request.currency() == SaleCurrency.MIXED) {
+                throw new BusinessException(
+                        "Las ventas a crédito deben registrarse en moneda única (USD o VES)");
+            }
+            if (request.payments() != null && !request.payments().isEmpty()) {
+                throw new BusinessException(
+                        "Las ventas a crédito no reciben pagos mixtos iniciales; registre los abonos en Cuentas por Cobrar");
+            }
+            saleCurrency = request.currency();
         } else {
-            saleCurrency = SaleCurrency.MIXED;
+            if (request.payments() == null || request.payments().isEmpty()) {
+                throw new BusinessException("Debe registrar al menos un pago");
+            }
+            // 1. Resolver métodos de pago y determinar moneda de la venta (USD, VES o MIXED)
+            boolean hasUsd = false;
+            boolean hasVes = false;
+            for (CreateSalePaymentRequest payReq : request.payments()) {
+                PaymentMethod pm = paymentMethodRepository
+                        .findById(payReq.paymentMethodId())
+                        .orElseThrow(() -> new BusinessException(
+                                "Método de pago no encontrado: " + payReq.paymentMethodId()));
+                if (!pm.isActive()) {
+                    throw new BusinessException("El método de pago " + pm.getName() + " está inactivo");
+                }
+                if ("USD".equalsIgnoreCase(pm.getCurrency())) {
+                    hasUsd = true;
+                } else if ("VES".equalsIgnoreCase(pm.getCurrency())) {
+                    hasVes = true;
+                } else {
+                    throw new BusinessException("Moneda de método de pago no soportada: " + pm.getCurrency());
+                }
+
+                BigDecimal amount = payReq.amount().setScale(4, RoundingMode.HALF_UP);
+                if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException("El monto del pago debe ser mayor a cero");
+                }
+                BigDecimal amountReferenceUsd = "USD".equalsIgnoreCase(pm.getCurrency())
+                        ? amount
+                        : amount.divide(exchangeRateValue, 4, RoundingMode.HALF_UP);
+                String reference = payReq.reference() != null && !payReq.reference().isBlank()
+                        ? payReq.reference().trim()
+                        : null;
+                resolvedPayments.add(new ResolvedPayment(pm, amount, amountReferenceUsd, reference));
+            }
+
+            if (hasUsd && !hasVes) {
+                saleCurrency = SaleCurrency.USD;
+            } else if (!hasUsd && hasVes) {
+                saleCurrency = SaleCurrency.VES;
+            } else {
+                saleCurrency = SaleCurrency.MIXED;
+            }
         }
 
         // 2. Validar y calcular ítems (oferta exclusiva 100% USD, negociación exclusiva ADMIN)
@@ -250,16 +302,18 @@ public class SaleService {
                     lineTotal));
         }
 
-        // 3. Verificar cobertura de pagos
-        BigDecimal paidUsd = resolvedPayments.stream()
-                .map(ResolvedPayment::amountReferenceUsd)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(4, RoundingMode.HALF_UP);
-        if (paidUsd.add(COVERAGE_TOLERANCE_USD).compareTo(totalAmountUsd) < 0) {
-            throw new BusinessException(String.format(
-                    "El monto pagado ($%s) no cubre el total de la venta ($%s)",
-                    paidUsd.setScale(2, RoundingMode.HALF_UP),
-                    totalAmountUsd.setScale(2, RoundingMode.HALF_UP)));
+        // 3. Verificar cobertura de pagos (solo en ventas de contado)
+        if (paymentCondition == PaymentCondition.CASH) {
+            BigDecimal paidUsd = resolvedPayments.stream()
+                    .map(ResolvedPayment::amountReferenceUsd)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(4, RoundingMode.HALF_UP);
+            if (paidUsd.add(COVERAGE_TOLERANCE_USD).compareTo(totalAmountUsd) < 0) {
+                throw new BusinessException(String.format(
+                        "El monto pagado ($%s) no cubre el total de la venta ($%s)",
+                        paidUsd.setScale(2, RoundingMode.HALF_UP),
+                        totalAmountUsd.setScale(2, RoundingMode.HALF_UP)));
+            }
         }
 
         BigDecimal totalVes = totalAmountUsd
@@ -273,7 +327,7 @@ public class SaleService {
 
         Sale sale = new Sale(
                 receiptNumber,
-                null,
+                customer != null ? customer.getId() : null,
                 user,
                 exchangeRate,
                 LocalDate.now(),
@@ -282,7 +336,7 @@ public class SaleService {
                 exchangeRateValue,
                 totalOriginalAmount,
                 totalAmountUsd,
-                PaymentCondition.CASH);
+                paymentCondition);
 
         for (SaleItem item : builtItems) {
             sale.addItem(item);
@@ -302,6 +356,17 @@ public class SaleService {
 
         Sale savedSale = saleRepository.save(sale);
 
+        if (paymentCondition == PaymentCondition.CREDIT) {
+            AccountReceivable ar = new AccountReceivable(
+                    savedSale,
+                    customer,
+                    saleCurrency.name(),
+                    totalOriginalAmount,
+                    totalAmountUsd,
+                    request.dueDate());
+            accountReceivableRepository.save(ar);
+        }
+
         // 4. Descuento atómico de inventario (bloqueo pesimista + cero stock negativo)
         for (SaleItem item : savedSale.getItems()) {
             inventoryService.applyMovement(
@@ -311,17 +376,25 @@ public class SaleService {
                     MovementReferenceType.SALE,
                     savedSale.getId(),
                     item.getQuantityBase().negate(),
-                    "Venta " + receiptNumber);
+                    (paymentCondition == PaymentCondition.CREDIT ? "Venta crédito " : "Venta ") + receiptNumber);
         }
 
         // 5. Auditoría
         Map<String, Object> auditData = new LinkedHashMap<>();
         auditData.put("receiptNumber", receiptNumber);
+        auditData.put("paymentCondition", paymentCondition.name());
         auditData.put("currency", saleCurrency.name());
         auditData.put("totalAmountUsd", totalAmountUsd);
         auditData.put("exchangeRateValue", exchangeRateValue);
         auditData.put("itemsCount", savedSale.getItems().size());
         auditData.put("paymentsCount", savedSale.getPayments().size());
+        if (customer != null) {
+            auditData.put("customerId", customer.getId());
+            auditData.put("customerName", customer.getName());
+        }
+        if (request.dueDate() != null) {
+            auditData.put("dueDate", request.dueDate().toString());
+        }
         if (!negotiatedAuditItems.isEmpty()) {
             auditData.put("negotiatedItems", negotiatedAuditItems);
         }
@@ -330,12 +403,17 @@ public class SaleService {
                 user.getId(),
                 "SALE",
                 savedSale.getId(),
-                "CREATE_CASH_SALE",
+                paymentCondition == PaymentCondition.CREDIT ? "CREATE_CREDIT_SALE" : "CREATE_CASH_SALE",
                 null,
                 auditData,
-                "Venta de contado " + receiptNumber);
+                (paymentCondition == PaymentCondition.CREDIT ? "Venta a crédito " : "Venta de contado ")
+                        + receiptNumber);
 
-        return SaleDetailResponse.from(savedSale, isAdmin);
+        return SaleDetailResponse.from(
+                savedSale,
+                isAdmin,
+                customer != null ? customer.getName() : null,
+                request.dueDate());
     }
 
     @Transactional(readOnly = true)
@@ -350,7 +428,18 @@ public class SaleService {
         } else {
             sales = saleRepository.findTop100ByOrderByRegisteredAtDescIdDesc();
         }
-        return sales.stream().map(SaleSummaryResponse::from).toList();
+        Set<Long> customerIds = sales.stream()
+                .map(Sale::getCustomerId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        Map<Long, String> customerNames = new HashMap<>();
+        if (!customerIds.isEmpty()) {
+            customerRepository.findAllById(customerIds)
+                    .forEach(c -> customerNames.put(c.getId(), c.getName()));
+        }
+        return sales.stream()
+                .map(s -> SaleSummaryResponse.from(s, s.getCustomerId() != null ? customerNames.get(s.getCustomerId()) : null))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -358,7 +447,7 @@ public class SaleService {
         Sale sale = saleRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Venta no encontrada: " + id));
-        return SaleDetailResponse.from(sale, isAdmin(currentUser));
+        return toDetailResponse(sale, isAdmin(currentUser));
     }
 
     @Transactional
@@ -386,6 +475,20 @@ public class SaleService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Usuario no encontrado: " + currentUser.getId()));
 
+        if (sale.getPaymentCondition() == PaymentCondition.CREDIT) {
+            AccountReceivable ar = accountReceivableRepository.findBySaleId(sale.getId()).orElse(null);
+            if (ar != null) {
+                if (ar.getStatus() == AccountReceivableStatus.PARTIALLY_PAID
+                        || ar.getStatus() == AccountReceivableStatus.PAID
+                        || customerPaymentRepository.existsByAccountReceivableId(ar.getId())) {
+                    throw new BusinessException(
+                            "No se puede anular una venta a crédito que ya tiene abonos registrados");
+                }
+                ar.cancel();
+                accountReceivableRepository.save(ar);
+            }
+        }
+
         sale.cancel(Instant.now(), reason);
         Sale savedSale = saleRepository.save(sale);
 
@@ -409,7 +512,17 @@ public class SaleService {
                 Map.of("saleStatus", SaleStatus.CANCELLED.name(), "reason", reason),
                 reason);
 
-        return SaleDetailResponse.from(savedSale, true);
+        return toDetailResponse(savedSale, true);
+    }
+
+    private SaleDetailResponse toDetailResponse(Sale sale, boolean includeCost) {
+        String customerName = sale.getCustomerId() != null
+                ? customerRepository.findById(sale.getCustomerId()).map(Customer::getName).orElse(null)
+                : null;
+        LocalDate dueDate = sale.getPaymentCondition() == PaymentCondition.CREDIT
+                ? accountReceivableRepository.findBySaleId(sale.getId()).map(AccountReceivable::getDueDate).orElse(null)
+                : null;
+        return SaleDetailResponse.from(sale, includeCost, customerName, dueDate);
     }
 
     private boolean isAdmin(AuthenticatedUser user) {

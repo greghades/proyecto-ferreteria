@@ -26,6 +26,9 @@ public record SaleDetailResponse(
         BigDecimal changeVes,
         PaymentCondition paymentCondition,
         SaleStatus saleStatus,
+        Long customerId,
+        String customerName,
+        LocalDate dueDate,
         String createdByUsername,
         String createdByFullName,
         Instant cancelledAt,
@@ -34,6 +37,11 @@ public record SaleDetailResponse(
         List<SalePaymentResponse> payments) {
 
     public static SaleDetailResponse from(Sale sale, boolean includeCost) {
+        return from(sale, includeCost, null, null);
+    }
+
+    public static SaleDetailResponse from(
+            Sale sale, boolean includeCost, String customerName, LocalDate dueDate) {
         BigDecimal totalVes = sale.getTotalAmountUsd()
                 .multiply(sale.getExchangeRateValue())
                 .setScale(4, RoundingMode.HALF_UP);
@@ -64,6 +72,9 @@ public record SaleDetailResponse(
                 changeVes,
                 sale.getPaymentCondition(),
                 sale.getSaleStatus(),
+                sale.getCustomerId(),
+                customerName,
+                dueDate,
                 sale.getCreatedByUser().getUsername(),
                 sale.getCreatedByUser().getFullName(),
                 sale.getCancelledAt(),

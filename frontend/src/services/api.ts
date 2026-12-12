@@ -685,7 +685,11 @@ export type CreateSalePaymentPayload = {
 
 export type CreateSalePayload = {
   items: CreateSaleItemPayload[];
-  payments: CreateSalePaymentPayload[];
+  payments?: CreateSalePaymentPayload[];
+  paymentCondition?: PaymentCondition;
+  customerId?: number | null;
+  currency?: "USD" | "VES";
+  dueDate?: string | null;
 };
 
 export type CancelSalePayload = {
@@ -704,6 +708,8 @@ export type SaleSummaryDto = {
   totalVes: number;
   paymentCondition: PaymentCondition;
   saleStatus: SaleStatus;
+  customerId?: number | null;
+  customerName?: string | null;
   createdByUsername: string;
   createdByFullName: string;
   itemsCount: number;
@@ -759,6 +765,9 @@ export type SaleDetailDto = {
   changeVes: number;
   paymentCondition: PaymentCondition;
   saleStatus: SaleStatus;
+  customerId?: number | null;
+  customerName?: string | null;
+  dueDate?: string | null;
   createdByUsername: string;
   createdByFullName: string;
   cancelledAt: string | null;
@@ -785,6 +794,9 @@ export type CashDailySummaryDto = {
   totalCollectedUsd: number;
   totalCollectedVes: number;
   totalCollectedReferenceUsd: number;
+  collectionsCount: number;
+  collectionsCollectedUsd: number;
+  collectionsCollectedVes: number;
   byPaymentMethod: PaymentMethodSummaryDto[];
 };
 
@@ -825,4 +837,147 @@ export function cancelSale(id: number, payload: CancelSalePayload): Promise<Sale
 export function fetchCashDailySummary(date?: string): Promise<CashDailySummaryDto> {
   const query = date ? `?date=${encodeURIComponent(date)}` : "";
   return apiRequest<CashDailySummaryDto>(`/api/cash-summary${query}`);
+}
+
+export type CustomerDto = {
+  id: number;
+  name: string;
+  documentId: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CustomerPayload = {
+  name: string;
+  documentId?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+};
+
+export function fetchCustomers(params: { q?: string; includeInactive?: boolean } = {}): Promise<CustomerDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.includeInactive) {
+    search.set("includeInactive", "true");
+  }
+  const query = search.toString();
+  return apiRequest<CustomerDto[]>(`/api/customers${query ? `?${query}` : ""}`);
+}
+
+export function createCustomer(payload: CustomerPayload): Promise<CustomerDto> {
+  return apiRequest<CustomerDto>("/api/customers", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateCustomer(id: number, payload: CustomerPayload): Promise<CustomerDto> {
+  return apiRequest<CustomerDto>(`/api/customers/${id}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function updateCustomerStatus(id: number, active: boolean): Promise<CustomerDto> {
+  return apiRequest<CustomerDto>(`/api/customers/${id}/status`, {
+    method: "PATCH",
+    body: { active },
+  });
+}
+
+export type AccountReceivableStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
+
+export type CustomerPaymentDto = {
+  id: number;
+  paymentMethodId: number;
+  paymentMethodName: string;
+  currency: "USD" | "VES";
+  amount: number;
+  exchangeRateValue: number;
+  amountReferenceUsd: number;
+  paidAt: string;
+  reference: string | null;
+  recordedByUsername: string;
+  recordedByFullName: string;
+};
+
+export type AccountReceivableSummaryDto = {
+  id: number;
+  saleId: number;
+  receiptNumber: string;
+  saleDate: string;
+  customerId: number;
+  customerName: string;
+  customerDocumentId: string | null;
+  customerPhone: string | null;
+  currency: "USD" | "VES";
+  originalAmount: number;
+  outstandingAmount: number;
+  originalAmountUsd: number;
+  outstandingAmountUsd: number;
+  dueDate: string | null;
+  overdue: boolean;
+  status: AccountReceivableStatus;
+  createdAt: string;
+};
+
+export type AccountReceivableDetailDto = AccountReceivableSummaryDto & {
+  items: SaleItemDto[];
+  payments: CustomerPaymentDto[];
+};
+
+export type RegisterCustomerPaymentPayload = {
+  paymentMethodId: number;
+  amount: number;
+  reference?: string | null;
+};
+
+export function fetchAccountsReceivable(params: {
+  q?: string;
+  customerId?: number;
+  status?: AccountReceivableStatus;
+  currency?: "USD" | "VES";
+  overdueOnly?: boolean;
+} = {}): Promise<AccountReceivableSummaryDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.customerId != null) {
+    search.set("customerId", String(params.customerId));
+  }
+  if (params.status) {
+    search.set("status", params.status);
+  }
+  if (params.currency) {
+    search.set("currency", params.currency);
+  }
+  if (params.overdueOnly) {
+    search.set("overdueOnly", "true");
+  }
+  const query = search.toString();
+  return apiRequest<AccountReceivableSummaryDto[]>(`/api/accounts-receivable${query ? `?${query}` : ""}`);
+}
+
+export function fetchAccountReceivableDetail(id: number): Promise<AccountReceivableDetailDto> {
+  return apiRequest<AccountReceivableDetailDto>(`/api/accounts-receivable/${id}`);
+}
+
+export function registerCustomerPayment(
+  id: number,
+  payload: RegisterCustomerPaymentPayload,
+): Promise<AccountReceivableDetailDto> {
+  return apiRequest<AccountReceivableDetailDto>(`/api/accounts-receivable/${id}/payments`, {
+    method: "POST",
+    body: payload,
+  });
 }

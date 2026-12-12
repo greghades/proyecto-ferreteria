@@ -206,6 +206,25 @@ function renderPos(role: "ADMIN" | "OPERATOR") {
     if (url.endsWith("/api/payment-methods")) {
       return new Response(JSON.stringify(paymentMethodsFixture), { status: 200 });
     }
+    if (url.includes("/api/customers")) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 10,
+            name: "Constructora Los Andes C.A.",
+            documentId: "J-12345678-9",
+            phone: "0414-1234567",
+            email: null,
+            address: null,
+            notes: null,
+            active: true,
+            createdAt: `${today}T08:00:00Z`,
+            updatedAt: `${today}T08:00:00Z`,
+          },
+        ]),
+        { status: 200 },
+      );
+    }
     if (url.includes("/api/products")) {
       return new Response(JSON.stringify(productsFixture), { status: 200 });
     }
@@ -391,5 +410,39 @@ describe("POS /pos conectado a la API real", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quitar" }));
     expect(screen.queryByLabelText("Cantidad Taladro Percutor")).toBeNull();
     expect(screen.getByText("Agrega productos con el buscador")).toBeInTheDocument();
+  });
+
+  it("permite registrar venta a crédito en moneda única USD con cliente obligatorio y oferta aplicada", async () => {
+    const { fetchMock } = renderPos("OPERATOR");
+
+    const searchInput = await screen.findByLabelText("Buscar producto");
+    fireEvent.change(searchInput, { target: { value: "Taladro" } });
+    await screen.findByText("Taladro Percutor");
+    fireEvent.click(screen.getByText("Taladro Percutor"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Crédito" }));
+    const customerSelect = await screen.findByLabelText("Cliente");
+    await waitFor(() => expect(screen.getByText(/Constructora Los Andes/)).toBeInTheDocument());
+    fireEvent.change(customerSelect, { target: { value: "10" } });
+
+    const currencySelect = screen.getByLabelText("Moneda del crédito");
+    fireEvent.change(currencySelect, { target: { value: "USD" } });
+
+    const confirmBtn = screen.getByRole("button", { name: "Confirmar venta a crédito" });
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+    fireEvent.click(confirmBtn);
+
+    await screen.findByText("COMPROBANTE INTERNO (NO FISCAL)");
+
+    const postSaleCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        typeof url === "string" && url.endsWith("/api/sales") && init?.method === "POST",
+    );
+    expect(postSaleCall).toBeDefined();
+    const sentBody = JSON.parse(String(postSaleCall?.[1]?.body));
+    expect(sentBody.paymentCondition).toBe("CREDIT");
+    expect(sentBody.currency).toBe("USD");
+    expect(sentBody.customerId).toBe(10);
+    expect(sentBody.payments).toEqual([]);
   });
 });

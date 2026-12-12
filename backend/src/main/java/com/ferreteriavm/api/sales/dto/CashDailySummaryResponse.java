@@ -13,4 +13,7 @@ public record CashDailySummaryResponse(
         BigDecimal totalCollectedUsd,
         BigDecimal totalCollectedVes,
         BigDecimal totalCollectedReferenceUsd,
+        int collectionsCount,
+        BigDecimal collectionsCollectedUsd,
+        BigDecimal collectionsCollectedVes,
         List<PaymentMethodSummaryResponse> byPaymentMethod) {}
