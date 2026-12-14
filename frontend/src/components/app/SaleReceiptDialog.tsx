@@ -1,6 +1,7 @@
 import { Printer, Ban } from "lucide-react";
 import type { SaleDetailDto } from "@/services/api";
 import { fmtDate, fmtUsd, fmtVes } from "@/lib/store";
+import { printThermalReceipt58mm } from "@/lib/print-receipt";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,153 +31,153 @@ export function SaleReceiptDialog({
 }: SaleReceiptDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto print:max-w-none print:border-0 print:shadow-none print:p-0">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto print:max-w-none print:border-0 print:shadow-none print:p-0">
         <DialogHeader className="print:hidden">
-          <DialogTitle>
-            Comprobante de venta {sale?.receiptNumber ?? ""}
+          <DialogTitle className="flex items-center justify-between gap-2 pr-6">
+            <span>Comprobante de venta {sale?.receiptNumber ?? ""}</span>
+            <Badge variant="outline" className="text-[10px] font-normal">
+              Formato térmico 58 mm
+            </Badge>
           </DialogTitle>
         </DialogHeader>
 
         {sale && (
-          <div className="printable-receipt space-y-3 rounded-md border bg-white p-4 text-xs text-zinc-900 print:border-0 print:p-2">
-            <div className="flex flex-col items-center border-b border-dashed border-zinc-300 pb-3 text-center">
+          <div className="printable-receipt mx-auto w-full max-w-[260px] space-y-2 rounded-md border bg-white p-3 font-mono text-[11px] leading-snug text-black print:border-0 print:p-2">
+            <div className="flex flex-col items-center border-b border-dashed border-zinc-400 pb-2 text-center">
               <img
                 src="/logo-vm.png"
                 alt="Ferretería V&M"
-                className="mb-1.5 h-12 w-auto object-contain print:grayscale"
+                className="mb-1 h-9 w-auto object-contain grayscale contrast-150"
               />
-              <p className="text-sm font-bold tracking-tight">Ferretería V&M</p>
-              <p className="text-[11px] italic text-zinc-600">Construimos tus sueños</p>
-              <p className="mt-1 rounded border border-zinc-400 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+              <p className="text-xs font-bold tracking-tight">Ferretería V&amp;M</p>
+              <p className="text-[10px] italic text-zinc-700">Construimos tus sueños</p>
+              <p className="mt-1 border border-black px-1.5 py-0.5 text-[9px] font-bold uppercase">
                 COMPROBANTE INTERNO (NO FISCAL)
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 border-b border-dashed border-zinc-300 pb-2.5 text-[11px]">
-              <div>
-                <span className="text-zinc-500">Nro.: </span>
-                <span className="font-mono font-semibold">{sale.receiptNumber}</span>
+            <div className="space-y-0.5 border-b border-dashed border-zinc-400 pb-2 text-[10px]">
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-600">Nro.:</span>
+                <span className="font-bold">{sale.receiptNumber}</span>
               </div>
-              <div className="text-right">
-                <span className="text-zinc-500">Fecha: </span>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-600">Fecha:</span>
                 <span>{fmtDate(sale.registeredAt)}</span>
               </div>
-              <div>
-                <span className="text-zinc-500">Cajero: </span>
-                <span>{sale.createdByFullName}</span>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-600">Cajero:</span>
+                <span className="text-right">{sale.createdByFullName}</span>
               </div>
-              <div className="text-right">
-                <span className="text-zinc-500">Tasa BCV: </span>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-600">Tasa BCV:</span>
                 <span className="tabular-nums">{fmtVes(sale.exchangeRateValue)}</span>
               </div>
-              <div className="col-span-2 flex items-center justify-between pt-1">
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-600">Condición:</span>
                 <span>
-                  <span className="text-zinc-500">Condición: </span>
-                  <span className="font-medium">
-                    {sale.paymentCondition === "CREDIT" ? "Crédito" : "Contado"}
-                  </span>
-                  <span className="mx-1.5 text-zinc-400">·</span>
-                  <span className="text-zinc-500">Moneda: </span>
-                  <span className="font-medium">{sale.currency}</span>
+                  {sale.paymentCondition === "CREDIT" ? "Crédito" : "Contado"} · {sale.currency}
                 </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-zinc-600">Estado:</span>
                 {sale.saleStatus === "CANCELLED" ? (
-                  <Badge variant="destructive" className="text-[10px]">
+                  <Badge variant="destructive" className="h-4 px-1.5 text-[9px]">
                     ANULADA
                   </Badge>
                 ) : (
-                  <Badge variant="outline" className="border-emerald-600 text-emerald-700 text-[10px]">
+                  <Badge
+                    variant="outline"
+                    className="h-4 border-emerald-600 px-1.5 text-[9px] text-emerald-700"
+                  >
                     CONFIRMADA
                   </Badge>
                 )}
               </div>
               {sale.customerName && (
-                <div className="col-span-2 flex items-center justify-between text-[11px]">
-                  <span>
-                    <span className="text-zinc-500">Cliente: </span>
-                    <span className="font-medium">{sale.customerName}</span>
-                  </span>
-                  {sale.dueDate && (
-                    <span>
-                      <span className="text-zinc-500">Vence: </span>
-                      <span>{sale.dueDate}</span>
-                    </span>
-                  )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-600">Cliente:</span>
+                  <span className="text-right font-medium">{sale.customerName}</span>
+                </div>
+              )}
+              {sale.dueDate && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-600">Vence:</span>
+                  <span>{sale.dueDate}</span>
                 </div>
               )}
             </div>
 
             {sale.saleStatus === "CANCELLED" && sale.cancellationReason && (
-              <div className="rounded border border-red-300 bg-red-50 p-2 text-[11px] text-red-800">
-                <span className="font-semibold">Motivo anulación: </span>
+              <div className="border border-red-400 bg-red-50 p-1.5 text-[10px] text-red-900">
+                <span className="font-bold">Motivo anulación: </span>
                 {sale.cancellationReason}
               </div>
             )}
 
-            <div className="space-y-1.5 border-b border-dashed border-zinc-300 pb-2.5">
-              <div className="grid grid-cols-[1fr_auto_auto] gap-2 text-[10px] font-semibold uppercase text-zinc-500">
-                <span>Producto</span>
-                <span className="text-right">P. Unit</span>
-                <span className="text-right">Subtotal</span>
-              </div>
-              {sale.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-[1fr_auto_auto] items-start gap-2 text-[11px] tabular-nums"
-                >
-                  <div>
-                    <p className="font-medium text-zinc-900">
-                      {item.quantityEntered} {item.unitAbbreviation} × {item.productName}
+            <div className="space-y-1.5 border-b border-dashed border-zinc-400 pb-2">
+              <p className="text-[9px] font-bold uppercase text-zinc-600">Detalle</p>
+              {sale.items.map((item) => {
+                const tags = [
+                  item.productCode,
+                  item.offerApplied ? "Oferta USD" : null,
+                  item.negotiatedUnitPrice !== null ? "Precio autorizado" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+
+                return (
+                  <div key={item.id} className="space-y-0.5 text-[10px] tabular-nums">
+                    <p className="font-bold leading-tight break-words text-black">
+                      {item.productName}
                     </p>
-                    <p className="text-[10px] text-zinc-500">
-                      {item.productCode}
-                      {item.offerApplied ? " · Oferta USD" : ""}
-                      {item.negotiatedUnitPrice !== null ? " · Precio autorizado" : ""}
-                    </p>
+                    {tags && <p className="text-[9px] text-zinc-600">{tags}</p>}
+                    <div className="flex justify-between gap-2">
+                      <span>
+                        {item.quantityEntered} {item.unitAbbreviation} ×{" "}
+                        {fmtUsd(item.effectiveUnitPrice)}
+                      </span>
+                      <span className="font-bold">{fmtUsd(item.lineTotal)}</span>
+                    </div>
                   </div>
-                  <span className="text-right text-zinc-700">
-                    {fmtUsd(item.effectiveUnitPrice)}
-                  </span>
-                  <span className="text-right font-medium text-zinc-900">
-                    {fmtUsd(item.lineTotal)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            <div className="space-y-1 border-b border-dashed border-zinc-300 pb-2.5 tabular-nums">
-              <div className="flex justify-between text-sm font-bold">
+            <div className="space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums">
+              <div className="flex justify-between text-xs font-bold">
                 <span>Total USD</span>
                 <span>{fmtUsd(sale.totalAmountUsd)}</span>
               </div>
-              <div className="flex justify-between text-xs font-medium text-zinc-700">
+              <div className="flex justify-between text-[11px] font-semibold">
                 <span>Total Bs.</span>
                 <span>{fmtVes(sale.totalVes)}</span>
               </div>
             </div>
 
-            <div className="space-y-1 border-b border-dashed border-zinc-300 pb-2.5 tabular-nums">
+            <div className="space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums text-[10px]">
               {sale.paymentCondition === "CREDIT" && sale.payments.length === 0 ? (
-                <p className="text-[11px] font-medium text-amber-700">
+                <p className="font-semibold text-amber-800">
                   Venta a crédito · Saldo pendiente en Cuentas por Cobrar ({sale.currency})
                 </p>
               ) : (
                 <>
-                  <p className="text-[10px] font-semibold uppercase text-zinc-500">
+                  <p className="text-[9px] font-bold uppercase text-zinc-600">
                     Pagos recibidos
                   </p>
                   {sale.payments.map((p) => (
-                    <div key={p.id} className="flex justify-between text-[11px]">
-                      <span>
+                    <div key={p.id} className="flex justify-between gap-2">
+                      <span className="break-words">
                         {p.paymentMethodName}
                         {p.reference ? ` (Ref: ${p.reference})` : ""}
                       </span>
-                      <span>
+                      <span className="whitespace-nowrap">
                         {p.currency === "USD" ? fmtUsd(p.amount) : fmtVes(p.amount)}
                       </span>
                     </div>
                   ))}
                   {sale.changeUsd > 0 && (
-                    <div className="flex justify-between pt-1 text-[11px] font-semibold text-emerald-700">
+                    <div className="flex justify-between pt-0.5 font-bold text-emerald-800">
                       <span>Vuelto</span>
                       <span>
                         {fmtUsd(sale.changeUsd)} · {fmtVes(sale.changeVes)}
@@ -187,7 +188,7 @@ export function SaleReceiptDialog({
               )}
             </div>
 
-            <p className="text-center text-[10px] text-zinc-500">
+            <p className="pt-0.5 text-center text-[9px] text-zinc-700">
               ¡Gracias por su compra! · Ferretería V&amp;M
             </p>
           </div>
@@ -211,7 +212,9 @@ export function SaleReceiptDialog({
             <Button
               type="button"
               variant="outline"
-              onClick={() => window.print()}
+              onClick={() => {
+                if (sale) void printThermalReceipt58mm(sale);
+              }}
               disabled={!sale}
             >
               <Printer className="mr-1.5 size-4" />
