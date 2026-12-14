@@ -88,9 +88,12 @@ describe("Ticket térmico 58 mm (YHD-58C)", () => {
     const html = buildThermalReceipt58mmHtml(makeSale(), "http://localhost:3000");
 
     expect(html).toContain("size: 58mm auto;");
-    expect(html).toContain("margin: 0;");
+    expect(html).toContain("margin: 0mm;");
     expect(html).toContain("width: 58mm;");
-    expect(html).toContain("padding: 2mm 4mm 6mm 4mm;");
+    expect(html).toContain("padding: 2mm 3mm 6mm 3mm;");
+    expect(html).toContain("height: auto !important;");
+    expect(html).toContain("break-inside: avoid;");
+    expect(html).toContain("page-break-inside: avoid;");
     expect(html).toContain("http://localhost:3000/logo-vm.png");
     expect(html).toContain("Ferretería V&amp;M");
     expect(html).toContain("Construimos tus sueños");

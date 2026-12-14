@@ -97,25 +97,37 @@ export function buildThermalReceipt58mmHtml(
   <style>
     @page {
       size: 58mm auto;
-      margin: 0;
+      margin: 0mm;
     }
     * {
       box-sizing: border-box;
     }
     html, body {
-      margin: 0;
-      padding: 0;
-      background: #fff;
-      color: #000;
+      width: 58mm !important;
+      max-width: 58mm !important;
+      height: auto !important;
+      min-height: auto !important;
+      overflow: visible !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     body {
-      width: 58mm;
-      padding: 2mm 4mm 6mm 4mm;
       font-family: ui-monospace, 'Courier New', Courier, monospace;
       font-size: 10px;
       line-height: 1.25;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
+    }
+    .receipt-sheet {
+      width: 58mm;
+      max-width: 58mm;
+      padding: 2mm 3mm 6mm 3mm;
+      background: #ffffff;
+      color: #000000;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .center {
       text-align: center;
@@ -173,6 +185,12 @@ export function buildThermalReceipt58mmHtml(
     }
     .item {
       margin-bottom: 4px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .receipt-section {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .item-name {
       font-weight: 700;
@@ -204,6 +222,8 @@ export function buildThermalReceipt58mmHtml(
       padding: 3px;
       margin: 4px 0;
       font-size: 9px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .footer {
       margin-top: 4px;
@@ -213,6 +233,7 @@ export function buildThermalReceipt58mmHtml(
   </style>
 </head>
 <body>
+  <div class="receipt-sheet">
   <div class="center">
     <img class="logo" src="${escapeHtml(logoUrl)}" alt="Ferretería V&amp;M" onerror="this.style.display='none'" />
     <div class="brand">Ferretería V&amp;M</div>
@@ -246,14 +267,19 @@ export function buildThermalReceipt58mmHtml(
   ${itemsHtml}
 
   <div class="divider"></div>
-  <div class="row total-usd"><span>Total USD</span><span>${escapeHtml(fmtUsd(sale.totalAmountUsd))}</span></div>
-  <div class="row total-ves"><span>Total Bs.</span><span>${escapeHtml(fmtVes(sale.totalVes))}</span></div>
+  <div class="receipt-section">
+    <div class="row total-usd"><span>Total USD</span><span>${escapeHtml(fmtUsd(sale.totalAmountUsd))}</span></div>
+    <div class="row total-ves"><span>Total Bs.</span><span>${escapeHtml(fmtVes(sale.totalVes))}</span></div>
+  </div>
 
   <div class="divider"></div>
-  ${paymentsHtml}
+  <div class="receipt-section">
+    ${paymentsHtml}
+  </div>
 
   <div class="divider"></div>
   <div class="footer">¡Gracias por su compra!<br />Ferretería V&amp;M</div>
+  </div>
 </body>
 </html>`;
 }

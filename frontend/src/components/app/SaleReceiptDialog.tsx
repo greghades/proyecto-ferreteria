@@ -109,7 +109,7 @@ export function SaleReceiptDialog({
             </div>
 
             {sale.saleStatus === "CANCELLED" && sale.cancellationReason && (
-              <div className="border border-red-400 bg-red-50 p-1.5 text-[10px] text-red-900">
+              <div className="receipt-section border border-red-400 bg-red-50 p-1.5 text-[10px] text-red-900">
                 <span className="font-bold">Motivo anulación: </span>
                 {sale.cancellationReason}
               </div>
@@ -127,7 +127,7 @@ export function SaleReceiptDialog({
                   .join(" · ");
 
                 return (
-                  <div key={item.id} className="space-y-0.5 text-[10px] tabular-nums">
+                  <div key={item.id} className="receipt-item space-y-0.5 text-[10px] tabular-nums">
                     <p className="font-bold leading-tight break-words text-black">
                       {item.productName}
                     </p>
@@ -144,7 +144,7 @@ export function SaleReceiptDialog({
               })}
             </div>
 
-            <div className="space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums">
+            <div className="receipt-section space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums">
               <div className="flex justify-between text-xs font-bold">
                 <span>Total USD</span>
                 <span>{fmtUsd(sale.totalAmountUsd)}</span>
@@ -155,7 +155,7 @@ export function SaleReceiptDialog({
               </div>
             </div>
 
-            <div className="space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums text-[10px]">
+            <div className="receipt-section space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums text-[10px]">
               {sale.paymentCondition === "CREDIT" && sale.payments.length === 0 ? (
                 <p className="font-semibold text-amber-800">
                   Venta a crédito · Saldo pendiente en Cuentas por Cobrar ({sale.currency})
