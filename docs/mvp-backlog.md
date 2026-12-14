@@ -11,6 +11,7 @@
 | **5** | `05-pos-contado-caja` | Carrito POS, cobro de contado en USD, VES o **pagos mixtos** (`sale_payments`), sugerencia `offer_price_usd` (100% USD), negociación exclusiva Admin, comprobante imprimible, anulación y Resumen Diario de Caja. | `03` | Completado |
 | **6** | `06-clientes-cxc` | CRUD Clientes, ventas a crédito en moneda única (`accounts_receivable`), abonos parciales/totales (`customer_payments`) y vista `Cuentas por cobrar`. | `05` | Completado |
 | **7** | `07-compras-cxp` | CRUD Proveedores, compras contado/crédito (`DRAFT` → `CONFIRMED` → `CANCELLED`), entrada automática a inventario, `accounts_payable`, abonos y alertas de vencimiento. | `03` | Completado |
+| **8** | `08-dolarapi-bcv-sync` | Sincronización automática e idempotente de tasa BCV vía DolarApi (`https://ve.dolarapi.com/v1/dolares/oficial`), cooldown en servidor, protección de tasa `MANUAL` del día, historial diario de tasas y recálculo inmediato en lista de precios. | `01`, `02` | Completado |
 
 ## 2. Criterios de Cierre por Slice (Definition of Done)
 Para marcar un slice como `Completado`:
