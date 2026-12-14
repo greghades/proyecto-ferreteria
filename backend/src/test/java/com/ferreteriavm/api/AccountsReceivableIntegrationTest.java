@@ -118,7 +118,7 @@ class AccountsReceivableIntegrationTest {
                         .content("""
                                 {
                                   "productId": %d,
-                                  "type": "ENTRY",
+                                  "movementType": "ENTRY",
                                   "quantity": 30.0000,
                                   "reason": "Stock inicial test CxC"
                                 }
@@ -373,6 +373,6 @@ class AccountsReceivableIntegrationTest {
                                 """.formatted(username, password)))
                 .andExpect(status().isOk())
                 .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
     }
 }
