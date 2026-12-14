@@ -89,20 +89,23 @@ describe("Ticket térmico 58 mm (YHD-58C)", () => {
 
     expect(html).toContain("size: 58mm auto;");
     expect(html).toContain("margin: 0mm;");
-    expect(html).toContain("width: 58mm;");
-    expect(html).toContain("padding: 2mm 3mm 6mm 3mm;");
+    expect(html).toContain("width: 46mm;");
+    expect(html).toContain("max-width: 46mm;");
+    expect(html).toContain("padding: 2mm 4mm 6mm 1mm;");
     expect(html).toContain("height: auto !important;");
     expect(html).toContain("break-inside: avoid;");
     expect(html).toContain("page-break-inside: avoid;");
     expect(html).toContain("color: #000000 !important;");
     expect(html).toContain("border-color: #000000 !important;");
-    expect(html).toContain("font-size: 11.5px;");
-    expect(html).toContain("font-size: 14px;");
+    expect(html).toContain("border-bottom: 1px dashed #000000 !important;");
+    expect(html).toContain("font-size: 10px;");
+    expect(html).toContain("font-size: 9.5px;");
     expect(html).toContain("font-weight: 700 !important;");
     expect(html).toContain("font-weight: 900 !important;");
     expect(html).toContain("-webkit-font-smoothing: none;");
     expect(html).toContain("text-rendering: geometricPrecision;");
     expect(html).toContain("filter: grayscale(100%) contrast(250%);");
+    expect(html).not.toContain("Total Bs.</span><span class=\"nowrap\">Bs.");
     expect(html).toContain("http://localhost:3000/logo-vm.png");
     expect(html).toContain("Ferretería V&amp;M");
     expect(html).toContain("Construimos tus sueños");

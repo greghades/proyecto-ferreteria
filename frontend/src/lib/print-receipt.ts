@@ -36,8 +36,8 @@ export function buildThermalReceipt58mmHtml(
           <div class="item-name">${escapeHtml(item.productName)}</div>
           ${tags ? `<div class="item-tags">${tags}</div>` : ""}
           <div class="row item-calc">
-            <span>${escapeHtml(String(item.quantityEntered))} ${escapeHtml(item.unitAbbreviation)} × ${escapeHtml(fmtUsd(item.effectiveUnitPrice))}</span>
-            <strong>${escapeHtml(fmtUsd(item.lineTotal))}</strong>
+            <span class="wrap">${escapeHtml(String(item.quantityEntered))} ${escapeHtml(item.unitAbbreviation)} × ${escapeHtml(fmtUsd(item.effectiveUnitPrice))}</span>
+            <strong class="nowrap">${escapeHtml(fmtUsd(item.lineTotal))}</strong>
           </div>
         </div>
       `;
@@ -107,8 +107,8 @@ export function buildThermalReceipt58mmHtml(
       text-rendering: geometricPrecision;
     }
     html, body {
-      width: 58mm !important;
-      max-width: 58mm !important;
+      width: 48mm !important;
+      max-width: 48mm !important;
       height: auto !important;
       min-height: auto !important;
       overflow: visible !important;
@@ -121,18 +121,19 @@ export function buildThermalReceipt58mmHtml(
     }
     body {
       font-family: 'Courier New', Consolas, monospace;
-      font-size: 11.5px;
+      font-size: 10px;
       font-weight: 700 !important;
-      line-height: 1.25;
+      line-height: 1.2;
     }
     .receipt-sheet {
-      width: 58mm;
-      max-width: 58mm;
-      padding: 2mm 3mm 6mm 3mm;
+      width: 46mm;
+      max-width: 46mm;
+      box-sizing: border-box;
+      padding: 2mm 4mm 6mm 1mm;
       background: #ffffff;
       color: #000000 !important;
       font-family: 'Courier New', Consolas, monospace;
-      font-size: 11.5px;
+      font-size: 10px;
       font-weight: 700 !important;
       break-inside: avoid;
       page-break-inside: avoid;
@@ -143,30 +144,31 @@ export function buildThermalReceipt58mmHtml(
     .logo {
       display: block;
       margin: 0 auto 3px auto;
-      max-height: 36px;
+      max-height: 32px;
       width: auto;
       filter: grayscale(100%) contrast(250%);
     }
     .brand {
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 900 !important;
     }
     .slogan {
-      font-size: 11.5px;
+      font-size: 9.5px;
       font-style: italic;
       font-weight: 700 !important;
     }
     .doc-badge {
       display: inline-block;
       margin-top: 3px;
-      padding: 1px 4px;
+      padding: 1px 3px;
       border: 1px solid #000000 !important;
-      font-size: 11.5px;
+      font-size: 9px;
       font-weight: 900 !important;
-      letter-spacing: 0.2px;
     }
     .divider {
-      border-top: 1px dashed #000000 !important;
+      width: 100%;
+      height: 0;
+      border-bottom: 1px dashed #000000 !important;
       margin: 4px 0;
     }
     .row {
@@ -176,19 +178,23 @@ export function buildThermalReceipt58mmHtml(
       gap: 4px;
     }
     .wrap {
+      min-width: 0;
+      overflow-wrap: break-word;
       word-break: break-word;
     }
     .nowrap {
+      flex-shrink: 0;
       white-space: nowrap;
     }
     .bold, strong {
       font-weight: 900 !important;
     }
     .meta-row {
+      font-size: 9.5px;
       margin-bottom: 1.5px;
     }
     .section-title {
-      font-size: 11.5px;
+      font-size: 10px;
       font-weight: 900 !important;
       margin-bottom: 2px;
     }
@@ -202,38 +208,41 @@ export function buildThermalReceipt58mmHtml(
       page-break-inside: avoid;
     }
     .item-name {
+      font-size: 10px;
       font-weight: 900 !important;
+      overflow-wrap: break-word;
       word-break: break-word;
     }
     .item-tags {
-      font-size: 11.5px;
+      font-size: 9px;
       font-weight: 700 !important;
     }
     .item-calc {
-      font-size: 11.5px;
+      font-size: 9.5px;
       font-weight: 700 !important;
     }
     .total-usd {
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 900 !important;
     }
     .total-ves {
-      font-size: 14px;
+      font-size: 10.5px;
       font-weight: 900 !important;
     }
     .change-row {
       margin-top: 2px;
+      font-size: 9.5px;
       font-weight: 900 !important;
     }
     .credit-note {
       font-weight: 900 !important;
-      font-size: 11.5px;
+      font-size: 9.5px;
     }
     .cancel-box {
       border: 1px solid #000000 !important;
       padding: 3px;
       margin: 4px 0;
-      font-size: 11.5px;
+      font-size: 9.5px;
       font-weight: 700 !important;
       break-inside: avoid;
       page-break-inside: avoid;
@@ -241,7 +250,7 @@ export function buildThermalReceipt58mmHtml(
     .footer {
       margin-top: 4px;
       text-align: center;
-      font-size: 11.5px;
+      font-size: 9.5px;
       font-weight: 700 !important;
     }
   </style>
@@ -257,20 +266,20 @@ export function buildThermalReceipt58mmHtml(
 
   <div class="divider"></div>
 
-  <div class="row meta-row"><span>Nro.:</span><strong>${escapeHtml(sale.receiptNumber)}</strong></div>
-  <div class="row meta-row"><span>Fecha:</span><span>${escapeHtml(fmtDate(sale.registeredAt))}</span></div>
-  <div class="row meta-row"><span>Cajero:</span><span class="wrap">${escapeHtml(sale.createdByFullName)}</span></div>
-  <div class="row meta-row"><span>Tasa BCV:</span><span>${escapeHtml(fmtVes(sale.exchangeRateValue))}</span></div>
-  <div class="row meta-row"><span>Condición:</span><span>${escapeHtml(conditionLabel)} · ${escapeHtml(sale.currency)}</span></div>
-  <div class="row meta-row"><span>Estado:</span><strong>${escapeHtml(statusLabel)}</strong></div>
+  <div class="row meta-row"><span class="wrap">Nro.:</span><strong class="nowrap">${escapeHtml(sale.receiptNumber)}</strong></div>
+  <div class="row meta-row"><span class="wrap">Fecha:</span><span class="nowrap">${escapeHtml(fmtDate(sale.registeredAt))}</span></div>
+  <div class="row meta-row"><span class="wrap">Cajero:</span><span class="wrap" style="text-align:right">${escapeHtml(sale.createdByFullName)}</span></div>
+  <div class="row meta-row"><span class="wrap">Tasa BCV:</span><span class="nowrap">${escapeHtml(fmtVes(sale.exchangeRateValue).replace(/^Bs\.\s*/i, ""))} Bs.</span></div>
+  <div class="row meta-row"><span class="wrap">Condición:</span><span class="nowrap">${escapeHtml(conditionLabel)} · ${escapeHtml(sale.currency)}</span></div>
+  <div class="row meta-row"><span class="wrap">Estado:</span><strong class="nowrap">${escapeHtml(statusLabel)}</strong></div>
   ${
     sale.customerName
-      ? `<div class="row meta-row"><span>Cliente:</span><span class="wrap">${escapeHtml(sale.customerName)}</span></div>`
+      ? `<div class="row meta-row"><span class="wrap">Cliente:</span><span class="wrap" style="text-align:right">${escapeHtml(sale.customerName)}</span></div>`
       : ""
   }
   ${
     sale.dueDate
-      ? `<div class="row meta-row"><span>Vence:</span><span>${escapeHtml(sale.dueDate)}</span></div>`
+      ? `<div class="row meta-row"><span class="wrap">Vence:</span><span class="nowrap">${escapeHtml(sale.dueDate)}</span></div>`
       : ""
   }
 
@@ -282,8 +291,8 @@ export function buildThermalReceipt58mmHtml(
 
   <div class="divider"></div>
   <div class="receipt-section">
-    <div class="row total-usd"><span>Total USD</span><span>${escapeHtml(fmtUsd(sale.totalAmountUsd))}</span></div>
-    <div class="row total-ves"><span>Total Bs.</span><span>${escapeHtml(fmtVes(sale.totalVes))}</span></div>
+    <div class="row total-usd"><span class="wrap">Total USD</span><span class="nowrap">${escapeHtml(fmtUsd(sale.totalAmountUsd))}</span></div>
+    <div class="row total-ves"><span class="wrap">Total Bs.</span><span class="nowrap">${escapeHtml(fmtVes(sale.totalVes).replace(/^Bs\.\s*/i, ""))}</span></div>
   </div>
 
   <div class="divider"></div>

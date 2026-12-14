@@ -145,13 +145,15 @@ export function SaleReceiptDialog({
             </div>
 
             <div className="receipt-section space-y-0.5 border-b border-dashed border-zinc-400 pb-2 tabular-nums">
-              <div className="flex justify-between text-xs font-bold">
+              <div className="flex justify-between gap-2 text-xs font-bold">
                 <span>Total USD</span>
-                <span>{fmtUsd(sale.totalAmountUsd)}</span>
+                <span className="whitespace-nowrap">{fmtUsd(sale.totalAmountUsd)}</span>
               </div>
-              <div className="flex justify-between text-[11px] font-semibold">
+              <div className="flex justify-between gap-2 text-[11px] font-semibold">
                 <span>Total Bs.</span>
-                <span>{fmtVes(sale.totalVes)}</span>
+                <span className="whitespace-nowrap">
+                  {fmtVes(sale.totalVes).replace(/^Bs\.\s*/i, "")}
+                </span>
               </div>
             </div>
 
