@@ -400,4 +400,29 @@ describe("ComprasPage (/compras)", () => {
     });
     await screen.findByText("Importadora Industrial S.A.");
   });
+
+  it("bloquea cantidades decimales en líneas de compra cuya unidad es solo entera", async () => {
+    const { fetchMock } = renderCompras("ADMIN");
+
+    await screen.findByLabelText("Proveedor");
+    fireEvent.change(screen.getByLabelText("Buscar producto"), {
+      target: { value: "Esmeril" },
+    });
+    const prodOption = await screen.findByText(/ESM-01 — Esmeril Angular/);
+    fireEvent.click(prodOption);
+
+    expect(screen.getByText("Solo enteros")).toBeInTheDocument();
+    const qtyInput = screen.getByLabelText("Cantidad compra") as HTMLInputElement;
+    expect(qtyInput.step).toBe("1");
+
+    fireEvent.change(qtyInput, { target: { value: "1.37" } });
+    fireEvent.change(screen.getByLabelText("Costo unitario"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+
+    expect(screen.queryByText("1.37")).not.toBeInTheDocument();
+    const postPurchaseCalls = fetchMock.mock.calls.filter(
+      ([url, init]) => typeof url === "string" && url.endsWith("/api/purchases") && init?.method === "POST",
+    );
+    expect(postPurchaseCalls).toHaveLength(0);
+  });
 });

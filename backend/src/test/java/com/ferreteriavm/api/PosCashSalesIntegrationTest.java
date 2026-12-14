@@ -421,6 +421,66 @@ class PosCashSalesIntegrationTest {
         assertThat(logs).anyMatch(l -> "SALE".equals(l.getEntityType()) && "CANCEL_SALE".equals(l.getAction()));
     }
 
+    @Test
+    void rejectsDecimalQuantityForGalonInSale() throws Exception {
+        String adminToken = loginAndGetToken("admin", "Admin123*");
+        Category general = categoryRepository.findByNameIgnoreCase("General").orElseThrow();
+        Unit galon = unitRepository.findByNameIgnoreCase("Galón").orElseThrow();
+
+        MvcResult prodRes = mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "categoryId": %d,
+                                  "baseUnitId": %d,
+                                  "code": "POS-GAL-01",
+                                  "name": "Pintura Acrílica Galón",
+                                  "referenceUnitCostBaseUsd": 15.000000,
+                                  "salePrice": 21.0000,
+                                  "minimumStock": 2
+                                }
+                                """.formatted(general.getId(), galon.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long galonProdId = objectMapper.readTree(prodRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/inventory/movements")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productId": %d,
+                                  "movementType": "ENTRY",
+                                  "quantity": 5,
+                                  "reason": "Stock inicial galones"
+                                }
+                                """.formatted(galonProdId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/sales")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "items": [
+                                    {
+                                      "productId": %d,
+                                      "quantity": 1.37
+                                    }
+                                  ],
+                                  "payments": [
+                                    {
+                                      "paymentMethod": "USD_CASH",
+                                      "currency": "USD",
+                                      "amount": 28.77
+                                    }
+                                  ]
+                                }
+                                """.formatted(galonProdId)))
+                .andExpect(status().isBadRequest());
+    }
+
     private String loginAndGetToken(String username, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

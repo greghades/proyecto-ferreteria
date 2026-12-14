@@ -450,6 +450,18 @@ function ProductDialog({
     return units.filter((u) => !usedIds.has(u.id));
   }, [units, baseUnitId, productUnits]);
 
+  const selectedBaseUnit = useMemo(
+    () => units.find((u) => u.id === baseUnitId),
+    [units, baseUnitId],
+  );
+  const baseAllowsFraction = selectedBaseUnit?.allowsFraction ?? false;
+
+  const selectedPresentationUnit = useMemo(
+    () => availablePresentationUnits.find((u) => u.id === newUnitId),
+    [availablePresentationUnits, newUnitId],
+  );
+  const presentationUnitAllowsFraction = selectedPresentationUnit?.allowsFraction ?? false;
+
   useEffect(() => {
     const first = availablePresentationUnits[0];
     if (first) {
@@ -457,6 +469,7 @@ function ProductDialog({
       setNewAllowsFraction(first.allowsFraction);
     } else {
       setNewUnitId(0);
+      setNewAllowsFraction(false);
     }
   }, [availablePresentationUnits]);
 
@@ -541,6 +554,18 @@ function ProductDialog({
       return;
     }
 
+    const parsedMinStock = Number(minStockStr || 0);
+    if (Number.isNaN(parsedMinStock) || parsedMinStock < 0) {
+      toast.error("El stock mínimo no puede ser negativo");
+      return;
+    }
+    if (!baseAllowsFraction && !Number.isInteger(parsedMinStock)) {
+      toast.error(
+        `La unidad "${selectedBaseUnit?.name ?? "base"}" solo permite stock mínimo en números enteros`,
+      );
+      return;
+    }
+
     const payload: ProductPayload = {
       categoryId,
       baseUnitId,
@@ -550,7 +575,7 @@ function ProductDialog({
       markupPct: parsedMarkup,
       salePrice: manualSalePrice !== null ? effectiveSalePrice : null,
       offerPriceUsd: parsedOffer,
-      minimumStock: Number(minStockStr) || 0,
+      minimumStock: parsedMinStock,
     };
     saveMutation.mutate(payload);
   };
@@ -611,10 +636,12 @@ function ProductDialog({
             </select>
           </Field>
 
-          <Field label="Stock mínimo (referencia)">
+          <Field
+            label={`Stock mínimo (${baseAllowsFraction ? "permite decimales" : "solo enteros"})`}
+          >
             <Input
               type="number"
-              step="0.01"
+              step={baseAllowsFraction ? "0.01" : "1"}
               min="0"
               value={minStockStr}
               onChange={(e) => setMinStockStr(e.target.value)}
@@ -772,65 +799,87 @@ function ProductDialog({
             )}
 
             {availablePresentationUnits.length > 0 && (
-              <div className="grid grid-cols-12 items-end gap-2 rounded-md bg-muted/40 p-2.5 text-xs">
-                <div className="col-span-4 space-y-1">
-                  <span className="font-medium text-muted-foreground">Unidad</span>
-                  <select
-                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                    value={newUnitId}
-                    onChange={(e) => {
-                      const uid = Number(e.target.value);
-                      setNewUnitId(uid);
-                      const found = availablePresentationUnits.find((u) => u.id === uid);
-                      if (found) setNewAllowsFraction(found.allowsFraction);
-                    }}
-                  >
-                    {availablePresentationUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({u.abbreviation})
-                      </option>
-                    ))}
-                  </select>
+              <div className="space-y-2 rounded-md bg-muted/40 p-2.5 text-xs">
+                <div className="grid grid-cols-12 items-end gap-2">
+                  <div className="col-span-4 space-y-1">
+                    <span className="font-medium text-muted-foreground">Unidad</span>
+                    <select
+                      aria-label="Unidad de presentación"
+                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                      value={newUnitId}
+                      onChange={(e) => {
+                        const uid = Number(e.target.value);
+                        setNewUnitId(uid);
+                        const found = availablePresentationUnits.find((u) => u.id === uid);
+                        setNewAllowsFraction(found ? found.allowsFraction : false);
+                      }}
+                    >
+                      {availablePresentationUnits.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.abbreviation})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-span-3 space-y-1">
+                    <span className="font-medium text-muted-foreground">Factor a base</span>
+                    <Input
+                      type="number"
+                      step="0.0001"
+                      min="0.0001"
+                      className="h-8 text-xs"
+                      value={newFactorStr}
+                      onChange={(e) => setNewFactorStr(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-span-3 flex flex-col gap-1">
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={newCanPurchase}
+                        onChange={(e) => setNewCanPurchase(e.target.checked)}
+                      />
+                      Compra
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={newCanSell}
+                        onChange={(e) => setNewCanSell(e.target.checked)}
+                      />
+                      Venta
+                    </label>
+                  </div>
+                  <div className="col-span-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="w-full"
+                      disabled={addUnitMutation.isPending || !newUnitId || Number(newFactorStr) <= 0}
+                      onClick={() => addUnitMutation.mutate()}
+                    >
+                      Agregar
+                    </Button>
+                  </div>
                 </div>
-                <div className="col-span-3 space-y-1">
-                  <span className="font-medium text-muted-foreground">Factor a base</span>
-                  <Input
-                    type="number"
-                    step="0.0001"
-                    min="0.0001"
-                    className="h-8 text-xs"
-                    value={newFactorStr}
-                    onChange={(e) => setNewFactorStr(e.target.value)}
-                  />
-                </div>
-                <div className="col-span-3 flex flex-col gap-1">
+                <div className="flex items-center gap-2 pt-1">
                   <label className="flex items-center gap-1.5">
                     <input
                       type="checkbox"
-                      checked={newCanPurchase}
-                      onChange={(e) => setNewCanPurchase(e.target.checked)}
+                      aria-label="Permite decimales en presentación"
+                      checked={presentationUnitAllowsFraction ? newAllowsFraction : false}
+                      disabled={!presentationUnitAllowsFraction}
+                      onChange={(e) =>
+                        setNewAllowsFraction(presentationUnitAllowsFraction && e.target.checked)
+                      }
                     />
-                    Compra
+                    Permite decimales
                   </label>
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={newCanSell}
-                      onChange={(e) => setNewCanSell(e.target.checked)}
-                    />
-                    Venta
-                  </label>
-                </div>
-                <div className="col-span-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="w-full"
-                    disabled={addUnitMutation.isPending || !newUnitId || Number(newFactorStr) <= 0}
-                    onClick={() => addUnitMutation.mutate()}
-                  >
-                    Agregar
-                  </Button>
+                  {!presentationUnitAllowsFraction && selectedPresentationUnit && (
+                    <span className="text-[11px] text-muted-foreground">
+                      Solo enteros (según unidad {selectedPresentationUnit.abbreviation})
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -1030,9 +1079,14 @@ function MasterDataDialog({
                   key={u.id}
                   className="flex items-center justify-between rounded border px-2.5 py-1.5"
                 >
-                  <span>
-                    {u.name} ({u.abbreviation}) {u.allowsFraction ? "· Fracc." : ""}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span>
+                      {u.name} ({u.abbreviation})
+                    </span>
+                    <Badge variant={u.allowsFraction ? "secondary" : "outline"} className="text-[10px]">
+                      {u.allowsFraction ? "Permite decimales" : "Solo enteros"}
+                    </Badge>
+                  </div>
                   <Button
                     size="sm"
                     variant="ghost"

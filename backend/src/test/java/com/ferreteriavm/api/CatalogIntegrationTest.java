@@ -101,10 +101,20 @@ class CatalogIntegrationTest {
         mockMvc.perform(post("/api/units")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Litro\",\"abbreviation\":\"L\",\"allowsFraction\":true}"))
+                        .content("{\"name\":\"Mililitro\",\"abbreviation\":\"mL\",\"allowsFraction\":true}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.abbreviation").value("L"))
+                .andExpect(jsonPath("$.abbreviation").value("mL"))
                 .andExpect(jsonPath("$.allowsFraction").value(true));
+
+        mockMvc.perform(get("/api/units")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + operatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.abbreviation=='GAL')].allowsFraction").value(hasItem(false)))
+                .andExpect(jsonPath("$[?(@.abbreviation=='L')].allowsFraction").value(hasItem(true)))
+                .andExpect(jsonPath("$[?(@.abbreviation=='1/4 GAL')].allowsFraction").value(hasItem(false)))
+                .andExpect(jsonPath("$[?(@.abbreviation=='CUN')].allowsFraction").value(hasItem(false)))
+                .andExpect(jsonPath("$[?(@.abbreviation=='SAC')].allowsFraction").value(hasItem(false)))
+                .andExpect(jsonPath("$[?(@.abbreviation=='PAR')].allowsFraction").value(hasItem(false)));
 
         mockMvc.perform(post("/api/units")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + operatorToken)
@@ -344,6 +354,97 @@ class CatalogIntegrationTest {
                         .content("{\"isActive\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    void strictFractionCongruenceAcrossUnitsProductUnitsAndMinimumStock() throws Exception {
+        String adminToken = loginAndGetToken("admin", "Admin123*");
+        Category general = categoryRepository.findByNameIgnoreCase("General").orElseThrow();
+        Unit galon = unitRepository.findByNameIgnoreCase("Galón").orElseThrow();
+        Unit unidad = unitRepository.findByNameIgnoreCase("Unidad").orElseThrow();
+
+        // 1. Stock mínimo decimal en unidad solo entera (Galón) debe fallar con 400
+        mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "categoryId": %d,
+                                  "baseUnitId": %d,
+                                  "name": "Pintura Caucho Galón",
+                                  "referenceUnitCostBaseUsd": 12.000000,
+                                  "minimumStock": 1.5
+                                }
+                                """.formatted(general.getId(), galon.getId())))
+                .andExpect(status().isBadRequest());
+
+        // 2. Crear producto válido con Galón y stock mínimo entero
+        MvcResult prodRes = mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "categoryId": %d,
+                                  "baseUnitId": %d,
+                                  "name": "Pintura Caucho Galón",
+                                  "referenceUnitCostBaseUsd": 12.000000,
+                                  "minimumStock": 2
+                                }
+                                """.formatted(general.getId(), galon.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long prodId = objectMapper.readTree(prodRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // 3. Prohibir agregar presentación con allowsFraction = true sobre unidad entera (Unidad)
+        mockMvc.perform(post("/api/products/" + prodId + "/units")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unitId": %d,
+                                  "conversionFactorToBase": 1.0000,
+                                  "canPurchase": true,
+                                  "canSell": true,
+                                  "allowsFraction": true
+                                }
+                                """.formatted(unidad.getId())))
+                .andExpect(status().isBadRequest());
+
+        // 4. Crear unidad fraccionable, asociar presentación fraccionable y al cambiar unidad a entera sincronizar product_units
+        MvcResult unitRes = mockMvc.perform(post("/api/units")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Yarda\",\"abbreviation\":\"YD\",\"allowsFraction\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long yardaId = objectMapper.readTree(unitRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/products/" + prodId + "/units")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unitId": %d,
+                                  "conversionFactorToBase": 2.0000,
+                                  "canPurchase": true,
+                                  "canSell": true,
+                                  "allowsFraction": true
+                                }
+                                """.formatted(yardaId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.units[0].allowsFraction").value(true));
+
+        mockMvc.perform(put("/api/units/" + yardaId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Yarda\",\"abbreviation\":\"YD\",\"allowsFraction\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowsFraction").value(false));
+
+        mockMvc.perform(get("/api/products/" + prodId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.units[0].allowsFraction").value(false));
     }
 
     private String loginAndGetToken(String username, String password) throws Exception {

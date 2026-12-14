@@ -546,6 +546,11 @@ function Pos() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="truncate font-medium">{line.product.name}</p>
+                          {!unitInfo.allowsFraction && (
+                            <Badge variant="outline" className="text-[10px]">
+                              Solo enteros
+                            </Badge>
+                          )}
                           {pricing.offerApplied && (
                             <Badge variant="secondary" className="text-[10px]">
                               Oferta USD

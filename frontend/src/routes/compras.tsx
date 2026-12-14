@@ -382,6 +382,14 @@ function ComprasPage() {
     onError: (err: Error) => toast.error(err.message || "No se pudo cambiar el estado"),
   });
 
+  const selectedUnitObj =
+    selectedUnitId !== ""
+      ? purchasableUnits.find((u) => u.id === selectedUnitId)
+      : undefined;
+  const lineAllowsFraction = selectedUnitObj
+    ? selectedUnitObj.allowsFraction
+    : (selectedProduct?.baseUnitAllowsFraction ?? false);
+
   const handleAddLine = () => {
     if (!selectedProduct) {
       toast.error("Selecciona un producto");
@@ -400,6 +408,13 @@ function ComprasPage() {
     const unitLabel = unitObj
       ? `${unitObj.unitName} (×${unitObj.conversionFactorToBase})`
       : selectedProduct.baseUnitAbbreviation;
+    const allowsFraction = unitObj
+      ? unitObj.allowsFraction
+      : selectedProduct.baseUnitAllowsFraction;
+    if (!allowsFraction && !Number.isInteger(q)) {
+      toast.error(`La unidad "${unitLabel}" solo admite cantidades enteras (sin decimales)`);
+      return;
+    }
 
     setLines((prev) => [
       ...prev.filter(
@@ -725,8 +740,9 @@ function ComprasPage() {
 
                   <Input
                     type="number"
-                    step="0.01"
-                    placeholder="Cant."
+                    step={lineAllowsFraction ? "0.01" : "1"}
+                    min={lineAllowsFraction ? "0.01" : "1"}
+                    placeholder={selectedProduct && !lineAllowsFraction ? "Cant. (enteros)" : "Cant."}
                     value={lineQty}
                     onChange={(e) => setLineQty(e.target.value)}
                     aria-label="Cantidad compra"
@@ -743,6 +759,14 @@ function ComprasPage() {
                     Agregar
                   </Button>
                 </div>
+                {selectedProduct && (
+                  <p className="text-xs text-muted-foreground">
+                    Unidad seleccionada:{" "}
+                    <span className="font-medium">
+                      {lineAllowsFraction ? "Permite decimales" : "Solo enteros"}
+                    </span>
+                  </p>
+                )}
 
                 {lines.length > 0 && (
                   <Table>

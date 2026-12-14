@@ -493,6 +493,11 @@ public class ExcelImportService {
 
         BigDecimal resolvedMinStock = (minimumStock != null ? minimumStock : DEFAULT_MINIMUM_STOCK)
                 .setScale(4, RoundingMode.HALF_UP);
+        if (baseUnit != null
+                && !baseUnit.isAllowsFraction()
+                && resolvedMinStock.stripTrailingZeros().scale() > 0) {
+            errors.add("La unidad '" + baseUnit.getName() + "' no admite stock mínimo fraccionado");
+        }
 
         PricingResult pricing = null;
         if (errors.isEmpty()) {

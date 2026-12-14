@@ -157,6 +157,7 @@ public class ProductService {
                 request.salePrice(),
                 request.offerPriceUsd(),
                 request.minimumStock());
+        validateMinimumStockFraction(baseUnit, pricing.minimumStock());
 
         Product saved = productRepository.save(new Product(
                 category,
@@ -199,6 +200,7 @@ public class ProductService {
                 request.salePrice(),
                 request.offerPriceUsd(),
                 request.minimumStock());
+        validateMinimumStockFraction(baseUnit, pricing.minimumStock());
 
         product.update(
                 category,
@@ -267,6 +269,7 @@ public class ProductService {
         boolean canSell = request.canSell() == null || request.canSell();
         boolean allowsFraction =
                 request.allowsFraction() != null ? request.allowsFraction() : unit.isAllowsFraction();
+        validateProductUnitFraction(unit, allowsFraction);
 
         ProductUnit savedUnit = productUnitRepository.save(
                 new ProductUnit(product, unit, factor, canPurchase, canSell, allowsFraction));
@@ -318,6 +321,7 @@ public class ProductService {
         boolean allowsFraction = request.allowsFraction() != null
                 ? request.allowsFraction()
                 : unit.isAllowsFraction();
+        validateProductUnitFraction(unit, allowsFraction);
 
         productUnit.update(unit, factor, canPurchase, canSell, allowsFraction);
         productUnitRepository.save(productUnit);
@@ -397,6 +401,22 @@ public class ProductService {
             throw new BusinessException("El factor de conversión debe ser mayor que cero");
         }
         return rawFactor.setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private void validateMinimumStockFraction(Unit baseUnit, BigDecimal minimumStock) {
+        if (!baseUnit.isAllowsFraction()
+                && minimumStock != null
+                && minimumStock.stripTrailingZeros().scale() > 0) {
+            throw new BusinessException(
+                    "La unidad base '" + baseUnit.getName() + "' no permite stock mínimo decimal");
+        }
+    }
+
+    private void validateProductUnitFraction(Unit unit, boolean allowsFraction) {
+        if (!unit.isAllowsFraction() && allowsFraction) {
+            throw new BusinessException(
+                    "La unidad '" + unit.getName() + "' no permite cantidades decimales");
+        }
     }
 
     private Product findProductOrThrow(Long id) {

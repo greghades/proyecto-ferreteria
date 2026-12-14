@@ -325,6 +325,26 @@ class ExcelImportIntegrationTest {
         }
     }
 
+    @Test
+    void rejectsDecimalStockMinimoForNonFractionableUnitAndAcceptsForLitro() throws Exception {
+        String adminToken = loginAndGetToken("admin", "Admin123*");
+        String csv = "codigo,nombre,categoria,unidad_base,costo_usd,stock_inicial,stock_minimo\r\n"
+                + "GAL-MIN-ERR,Pintura Galon Error Minimo,Pinturas,GAL,10.00,2,1.5\r\n"
+                + "LIT-MIN-OK,Thinner Litro Valido,Pinturas,L,4.00,5.5,2.5\r\n";
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "stock_minimo.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/imports/preview").file(file)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRows").value(2))
+                .andExpect(jsonPath("$.errorCount").value(1))
+                .andExpect(jsonPath("$.readyCount").value(1))
+                .andExpect(jsonPath("$.rows[0].status").value("ERROR"))
+                .andExpect(jsonPath("$.rows[1].status").value("READY"));
+    }
+
     private String loginAndGetToken(String username, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

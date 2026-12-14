@@ -270,4 +270,54 @@ describe("Catálogo y Buscador Rápido UI", () => {
       );
     });
   });
+
+  it("muestra badges Solo enteros vs Permite decimales y bloquea decimales en stock mínimo y presentaciones enteras", async () => {
+    const fetchMock = renderCatalogoWithRole("ADMIN");
+
+    await waitFor(() => {
+      expect(screen.getByText("Cable THW #12")).toBeInTheDocument();
+    });
+
+    // 1. Verificar badges en Categorías / Unidades
+    fireEvent.click(screen.getByRole("button", { name: /Categorías \/ Unidades/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Solo enteros")).toBeInTheDocument();
+      expect(screen.getByText("Permite decimales")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+
+    // 2. Bloqueo de stock mínimo decimal en unidad entera (Unidad UND)
+    fireEvent.click(screen.getByRole("button", { name: /Nuevo producto/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Nuevo producto", { selector: "h2" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Nombre del producto"), {
+      target: { value: "Pintura Galón Test" },
+    });
+    const minStockInput = screen.getByLabelText("Stock mínimo") as HTMLInputElement;
+    expect(minStockInput.step).toBe("1");
+    fireEvent.change(minStockInput, { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    const postProductCalls = (fetchMock.mock.calls as unknown[][]).filter(
+      (call) =>
+        String(call[0]).endsWith("/api/products") &&
+        (call[1] as RequestInit | undefined)?.method === "POST",
+    );
+    expect(postProductCalls).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    // 3. En Editar producto, presentación de unidad entera deshabilita casilla de decimales
+    const editButtons = screen.getAllByRole("button", { name: /Editar/i });
+    fireEvent.click(editButtons[0]!);
+    await waitFor(() => {
+      expect(screen.getByText(/Presentaciones \(product_units\)/i)).toBeInTheDocument();
+    });
+    const presCheckbox = screen.getByLabelText(
+      "Permite decimales en presentación",
+    ) as HTMLInputElement;
+    expect(presCheckbox.disabled).toBe(true);
+    expect(presCheckbox.checked).toBe(false);
+  });
 });

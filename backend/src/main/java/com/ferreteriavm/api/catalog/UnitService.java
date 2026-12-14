@@ -12,9 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class UnitService {
 
     private final UnitRepository unitRepository;
+    private final ProductUnitRepository productUnitRepository;
 
-    public UnitService(UnitRepository unitRepository) {
+    public UnitService(UnitRepository unitRepository, ProductUnitRepository productUnitRepository) {
         this.unitRepository = unitRepository;
+        this.productUnitRepository = productUnitRepository;
     }
 
     @Transactional(readOnly = true)
@@ -49,6 +51,10 @@ public class UnitService {
         boolean allowsFraction =
                 request.allowsFraction() != null ? request.allowsFraction() : unit.isAllowsFraction();
         unit.update(trimmedName, trimmedAbbr, allowsFraction);
-        return UnitResponse.from(unitRepository.save(unit));
+        Unit saved = unitRepository.save(unit);
+        if (!allowsFraction) {
+            productUnitRepository.disableFractionByUnitId(saved.getId());
+        }
+        return UnitResponse.from(saved);
     }
 }
