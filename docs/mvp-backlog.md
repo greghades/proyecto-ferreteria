@@ -14,6 +14,7 @@
 | **8** | `08-dolarapi-bcv-sync` | Sincronización automática e idempotente de tasa BCV vía DolarApi (`https://ve.dolarapi.com/v1/dolares/oficial`), cooldown en servidor, protección de tasa `MANUAL` del día, historial diario de tasas y recálculo inmediato en lista de precios. | `01`, `02` | Completado |
 | **9** | `09-unidades-decimales-estrictos` | Normalización de unidades (`Galón` entero, `Litro` fraccionable, `Cuarto`, `Cuñete`, `Saco`, `Par`) y congruencia estricta de decimales en `units`, `product_units`, `minimum_stock`, importación Excel, compras, inventario y POS. | `02`, `03`, `04`, `05`, `07` | Completado |
 | **10** | `10-compra-crear-producto-rapido` | Modal de alta rápida de producto no registrado directamente desde `/compras` sin perder la compra en curso, con autogeneración de código `INT-XXXX`, validación de decimales y preselección inmediata. | `02`, `07`, `09` | Completado |
+| **11** | `11-ticket-termico-58mm` | Motor de impresión térmica aislado para rollo continuo de 58 mm (ancho útil 46 mm / 48 mm, alto contraste 203 DPI para YHD-58C / YHDAA) y vista previa compacta en `SaleReceiptDialog`. | `05` | Completado |
 
 ## 2. Criterios de Cierre por Slice (Definition of Done)
 Para marcar un slice como `Completado`:
