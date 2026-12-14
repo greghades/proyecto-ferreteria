@@ -22,7 +22,7 @@ El sistema SHALL proveer la descarga de una plantilla oficial reducida en format
 - **THEN** el backend responde `400 Bad Request` con un mensaje descriptivo del problema
 
 ### Requirement: Validación fila por fila, deduplicación estricta y asociación con maestros del esquema
-El sistema SHALL clasificar cada fila no vacía en `READY`, `READY_PRICE_PENDING`, `SKIPPED_DUPLICATE` o `ERROR`, prohibiendo sobrescribir productos existentes, asociando categorías y unidades con integridad referencial y aplicando las reglas de `ProductPricingCalculator` y `allows_fraction` con `BigDecimal` (sin `float`/`double`).
+El sistema SHALL clasificar cada fila no vacía en `READY`, `READY_PRICE_PENDING`, `SKIPPED_DUPLICATE` o `ERROR`, prohibiendo sobrescribir productos existentes, asociando categorías y unidades con integridad referencial y aplicando las reglas de `ProductPricingCalculator` y `allows_fraction` (sobre `stock_inicial` y `stock_minimo`) con `BigDecimal` (sin `float`/`double`).
 
 #### Scenario: Omisión de duplicados por código existente o repetido en el mismo archivo
 - **WHEN** el archivo contiene una fila con `codigo = "ALGX800"` que ya existe en `products`, o contiene dos filas con el mismo código `"NUEVO-01"`
@@ -41,7 +41,7 @@ El sistema SHALL clasificar cada fila no vacía en `READY`, `READY_PRICE_PENDING
 - **THEN** la previsualización la marca como categoría nueva a crear al confirmar sin fallar
 - **WHEN** una fila trae `oferta $ >= venta bcv` (o `oferta $ > 0` cuando el precio regular está pendiente)
 - **THEN** el backend **no rechaza la fila**, omite `offerPriceUsd` (`null`), clasifica la fila como válida (`READY` o `READY_PRICE_PENDING`) e incluye un mensaje de aviso explicando por qué se omitió la oferta
-- **WHEN** una fila trae una `unidad_base` que no coincide con ninguna unidad ni abreviatura en `units`, o trae `stock_inicial = 1.5` para una unidad con `allows_fraction = false` (ej. `UND`), o trae `stock_inicial < 0`, o trae `oferta $ <= 0`
+- **WHEN** una fila trae una `unidad_base` que no coincide con ninguna unidad ni abreviatura en `units`, o trae `stock_inicial = 1.5` o `stock_minimo = 1.5` para una unidad con `allows_fraction = false` (ej. `UND` o `GAL`), o trae `stock_inicial < 0`, o trae `oferta $ <= 0`
 - **THEN** el backend clasifica únicamente esa fila como `ERROR` con su detalle específico sin invalidar el resto de filas válidas del archivo
 
 ### Requirement: Confirmación transaccional atómica, stock inicial auditable y trazabilidad de lotes
