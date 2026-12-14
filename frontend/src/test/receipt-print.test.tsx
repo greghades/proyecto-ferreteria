@@ -94,6 +94,15 @@ describe("Ticket térmico 58 mm (YHD-58C)", () => {
     expect(html).toContain("height: auto !important;");
     expect(html).toContain("break-inside: avoid;");
     expect(html).toContain("page-break-inside: avoid;");
+    expect(html).toContain("color: #000000 !important;");
+    expect(html).toContain("border-color: #000000 !important;");
+    expect(html).toContain("font-size: 11.5px;");
+    expect(html).toContain("font-size: 14px;");
+    expect(html).toContain("font-weight: 700 !important;");
+    expect(html).toContain("font-weight: 900 !important;");
+    expect(html).toContain("-webkit-font-smoothing: none;");
+    expect(html).toContain("text-rendering: geometricPrecision;");
+    expect(html).toContain("filter: grayscale(100%) contrast(250%);");
     expect(html).toContain("http://localhost:3000/logo-vm.png");
     expect(html).toContain("Ferretería V&amp;M");
     expect(html).toContain("Construimos tus sueños");

@@ -101,6 +101,10 @@ export function buildThermalReceipt58mmHtml(
     }
     * {
       box-sizing: border-box;
+      color: #000000 !important;
+      border-color: #000000 !important;
+      -webkit-font-smoothing: none;
+      text-rendering: geometricPrecision;
     }
     html, body {
       width: 58mm !important;
@@ -116,8 +120,9 @@ export function buildThermalReceipt58mmHtml(
       print-color-adjust: exact;
     }
     body {
-      font-family: ui-monospace, 'Courier New', Courier, monospace;
-      font-size: 10px;
+      font-family: 'Courier New', Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 700 !important;
       line-height: 1.25;
     }
     .receipt-sheet {
@@ -125,7 +130,10 @@ export function buildThermalReceipt58mmHtml(
       max-width: 58mm;
       padding: 2mm 3mm 6mm 3mm;
       background: #ffffff;
-      color: #000000;
+      color: #000000 !important;
+      font-family: 'Courier New', Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 700 !important;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -137,27 +145,28 @@ export function buildThermalReceipt58mmHtml(
       margin: 0 auto 3px auto;
       max-height: 36px;
       width: auto;
-      filter: grayscale(100%) contrast(150%);
+      filter: grayscale(100%) contrast(250%);
     }
     .brand {
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 14px;
+      font-weight: 900 !important;
     }
     .slogan {
-      font-size: 9px;
+      font-size: 11.5px;
       font-style: italic;
+      font-weight: 700 !important;
     }
     .doc-badge {
       display: inline-block;
       margin-top: 3px;
       padding: 1px 4px;
-      border: 1px solid #000;
-      font-size: 8px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
+      border: 1px solid #000000 !important;
+      font-size: 11.5px;
+      font-weight: 900 !important;
+      letter-spacing: 0.2px;
     }
     .divider {
-      border-top: 1px dashed #000;
+      border-top: 1px dashed #000000 !important;
       margin: 4px 0;
     }
     .row {
@@ -172,15 +181,15 @@ export function buildThermalReceipt58mmHtml(
     .nowrap {
       white-space: nowrap;
     }
-    .bold {
-      font-weight: 700;
+    .bold, strong {
+      font-weight: 900 !important;
     }
     .meta-row {
       margin-bottom: 1.5px;
     }
     .section-title {
-      font-size: 9px;
-      font-weight: 700;
+      font-size: 11.5px;
+      font-weight: 900 !important;
       margin-bottom: 2px;
     }
     .item {
@@ -193,42 +202,47 @@ export function buildThermalReceipt58mmHtml(
       page-break-inside: avoid;
     }
     .item-name {
-      font-weight: 700;
+      font-weight: 900 !important;
       word-break: break-word;
     }
     .item-tags {
-      font-size: 8px;
+      font-size: 11.5px;
+      font-weight: 700 !important;
     }
     .item-calc {
-      font-size: 9.5px;
+      font-size: 11.5px;
+      font-weight: 700 !important;
     }
     .total-usd {
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 14px;
+      font-weight: 900 !important;
     }
     .total-ves {
-      font-size: 10.5px;
-      font-weight: 700;
+      font-size: 14px;
+      font-weight: 900 !important;
     }
     .change-row {
       margin-top: 2px;
+      font-weight: 900 !important;
     }
     .credit-note {
-      font-weight: 700;
-      font-size: 9.5px;
+      font-weight: 900 !important;
+      font-size: 11.5px;
     }
     .cancel-box {
-      border: 1px solid #000;
+      border: 1px solid #000000 !important;
       padding: 3px;
       margin: 4px 0;
-      font-size: 9px;
+      font-size: 11.5px;
+      font-weight: 700 !important;
       break-inside: avoid;
       page-break-inside: avoid;
     }
     .footer {
       margin-top: 4px;
       text-align: center;
-      font-size: 9px;
+      font-size: 11.5px;
+      font-weight: 700 !important;
     }
   </style>
 </head>
