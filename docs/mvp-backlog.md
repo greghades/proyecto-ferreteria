@@ -10,7 +10,7 @@
 | **4** | `04-importacion-excel` | Plantilla `.xlsx`/`.csv`, previsualización con validación, omisión de duplicados, "Precio pendiente" y stock inicial auditable. | `03` | Completado |
 | **5** | `05-pos-contado-caja` | Carrito POS, cobro de contado en USD, VES o **pagos mixtos** (`sale_payments`), sugerencia `offer_price_usd` (100% USD), negociación exclusiva Admin, comprobante imprimible, anulación y Resumen Diario de Caja. | `03` | Completado |
 | **6** | `06-clientes-cxc` | CRUD Clientes, ventas a crédito en moneda única (`accounts_receivable`), abonos parciales/totales (`customer_payments`) y vista `Cuentas por cobrar`. | `05` | Completado |
-| **7** | `07-compras-cxp` | CRUD Proveedores, compras contado/crédito (`DRAFT` → `CONFIRMED` → `CANCELLED`), entrada automática a inventario, `accounts_payable`, abonos y alertas de vencimiento. | `03` | Pendiente |
+| **7** | `07-compras-cxp` | CRUD Proveedores, compras contado/crédito (`DRAFT` → `CONFIRMED` → `CANCELLED`), entrada automática a inventario, `accounts_payable`, abonos y alertas de vencimiento. | `03` | Completado |
 
 ## 2. Criterios de Cierre por Slice (Definition of Done)
 Para marcar un slice como `Completado`:
