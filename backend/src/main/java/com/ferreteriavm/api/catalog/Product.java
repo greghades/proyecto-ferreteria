@@ -163,4 +163,12 @@ public class Product {
         this.active = active;
         this.updatedAt = Instant.now();
     }
+
+    public void applyPurchaseCost(
+            BigDecimal newCostBaseUsd, BigDecimal newSalePrice, BigDecimal newOfferPriceUsd) {
+        this.referenceUnitCostBaseUsd = newCostBaseUsd;
+        this.salePrice = newSalePrice;
+        this.offerPriceUsd = newOfferPriceUsd;
+        this.updatedAt = Instant.now();
+    }
 }

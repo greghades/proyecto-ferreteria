@@ -981,3 +981,296 @@ export function registerCustomerPayment(
     body: payload,
   });
 }
+
+// --- Slice 7: Proveedores, Compras y Cuentas por Pagar (ADMIN) ---
+
+export type SupplierDto = {
+  id: number;
+  name: string;
+  documentId: string | null;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SupplierPayload = {
+  name: string;
+  documentId?: string | null;
+  contactName?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+};
+
+export function fetchSuppliers(params: { q?: string; includeInactive?: boolean } = {}): Promise<SupplierDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.includeInactive) {
+    search.set("includeInactive", "true");
+  }
+  const query = search.toString();
+  return apiRequest<SupplierDto[]>(`/api/suppliers${query ? `?${query}` : ""}`);
+}
+
+export function createSupplier(payload: SupplierPayload): Promise<SupplierDto> {
+  return apiRequest<SupplierDto>("/api/suppliers", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updateSupplier(id: number, payload: SupplierPayload): Promise<SupplierDto> {
+  return apiRequest<SupplierDto>(`/api/suppliers/${id}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function updateSupplierStatus(id: number, active: boolean): Promise<SupplierDto> {
+  return apiRequest<SupplierDto>(`/api/suppliers/${id}/status`, {
+    method: "PATCH",
+    body: { active },
+  });
+}
+
+export type PurchaseStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
+export type PurchaseCurrency = "USD" | "VES";
+
+export type CreatePurchaseItemPayload = {
+  productId: number;
+  productUnitId?: number | null;
+  quantity: number;
+  unitCost: number;
+};
+
+export type CreatePurchasePayload = {
+  supplierId: number;
+  purchaseDate?: string | null;
+  supplierReference?: string | null;
+  currency: PurchaseCurrency;
+  paymentCondition: PaymentCondition;
+  updateCatalogCost: boolean;
+  dueDate?: string | null;
+  notes?: string | null;
+  confirmImmediately: boolean;
+  paymentMethodId?: number | null;
+  items: CreatePurchaseItemPayload[];
+};
+
+export type PurchaseItemDto = {
+  id: number;
+  productId: number;
+  productCode: string;
+  productName: string;
+  productUnitId: number | null;
+  unitName: string;
+  unitAbbreviation: string;
+  quantityEntered: number;
+  conversionFactorSnapshot: number;
+  quantityBase: number;
+  unitCost: number;
+  unitCostBaseUsd: number;
+  lineTotal: number;
+};
+
+export type PurchaseSummaryDto = {
+  id: number;
+  purchaseNumber: string;
+  purchaseDate: string;
+  registeredAt: string;
+  supplierId: number;
+  supplierName: string;
+  supplierReference: string | null;
+  currency: PurchaseCurrency;
+  exchangeRateValue: number;
+  totalOriginalAmount: number;
+  totalAmountUsd: number;
+  paymentCondition: PaymentCondition;
+  purchaseStatus: PurchaseStatus;
+  updateCatalogCost: boolean;
+  dueDate: string | null;
+  itemsCount: number;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+};
+
+export type PurchaseDetailDto = {
+  id: number;
+  purchaseNumber: string;
+  purchaseDate: string;
+  registeredAt: string;
+  supplierId: number;
+  supplierName: string;
+  supplierDocumentId: string | null;
+  supplierReference: string | null;
+  currency: PurchaseCurrency;
+  exchangeRateValue: number;
+  exchangeRateSource: string;
+  totalOriginalAmount: number;
+  totalAmountUsd: number;
+  paymentCondition: PaymentCondition;
+  purchaseStatus: PurchaseStatus;
+  updateCatalogCost: boolean;
+  dueDate: string | null;
+  createdByFullName: string;
+  confirmedByFullName: string | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  notes: string | null;
+  items: PurchaseItemDto[];
+};
+
+export function fetchPurchases(params: {
+  q?: string;
+  supplierId?: number;
+  status?: PurchaseStatus;
+} = {}): Promise<PurchaseSummaryDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.supplierId != null) {
+    search.set("supplierId", String(params.supplierId));
+  }
+  if (params.status) {
+    search.set("status", params.status);
+  }
+  const query = search.toString();
+  return apiRequest<PurchaseSummaryDto[]>(`/api/purchases${query ? `?${query}` : ""}`);
+}
+
+export function fetchPurchaseDetail(id: number): Promise<PurchaseDetailDto> {
+  return apiRequest<PurchaseDetailDto>(`/api/purchases/${id}`);
+}
+
+export function createPurchase(payload: CreatePurchasePayload): Promise<PurchaseDetailDto> {
+  return apiRequest<PurchaseDetailDto>("/api/purchases", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function updatePurchase(id: number, payload: CreatePurchasePayload): Promise<PurchaseDetailDto> {
+  return apiRequest<PurchaseDetailDto>(`/api/purchases/${id}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function confirmPurchase(id: number, paymentMethodId?: number | null): Promise<PurchaseDetailDto> {
+  return apiRequest<PurchaseDetailDto>(`/api/purchases/${id}/confirm`, {
+    method: "POST",
+    body: paymentMethodId != null ? { paymentMethodId } : {},
+  });
+}
+
+export function cancelPurchase(id: number, reason: string): Promise<PurchaseDetailDto> {
+  return apiRequest<PurchaseDetailDto>(`/api/purchases/${id}/cancel`, {
+    method: "POST",
+    body: { reason },
+  });
+}
+
+export type AccountPayableStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
+
+export type SupplierPaymentDto = {
+  id: number;
+  paymentMethodId: number;
+  paymentMethodName: string;
+  currency: "USD" | "VES";
+  amount: number;
+  exchangeRateValue: number;
+  amountReferenceUsd: number;
+  paidAt: string;
+  reference: string | null;
+  recordedByUsername: string;
+  recordedByFullName: string;
+};
+
+export type AccountPayableSummaryDto = {
+  id: number;
+  purchaseId: number;
+  purchaseNumber: string;
+  supplierReference: string | null;
+  purchaseDate: string;
+  supplierId: number;
+  supplierName: string;
+  supplierDocumentId: string | null;
+  supplierPhone: string | null;
+  currency: "USD" | "VES";
+  originalAmount: number;
+  outstandingAmount: number;
+  originalAmountUsd: number;
+  outstandingAmountUsd: number;
+  dueDate: string | null;
+  overdue: boolean;
+  dueSoon: boolean;
+  status: AccountPayableStatus;
+  createdAt: string;
+};
+
+export type AccountPayableDetailDto = AccountPayableSummaryDto & {
+  items: PurchaseItemDto[];
+  payments: SupplierPaymentDto[];
+};
+
+export type RegisterSupplierPaymentPayload = {
+  paymentMethodId: number;
+  amount: number;
+  reference?: string | null;
+};
+
+export function fetchAccountsPayable(params: {
+  q?: string;
+  supplierId?: number;
+  status?: AccountPayableStatus;
+  currency?: "USD" | "VES";
+  overdueOnly?: boolean;
+  dueSoonOnly?: boolean;
+} = {}): Promise<AccountPayableSummaryDto[]> {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) {
+    search.set("q", params.q.trim());
+  }
+  if (params.supplierId != null) {
+    search.set("supplierId", String(params.supplierId));
+  }
+  if (params.status) {
+    search.set("status", params.status);
+  }
+  if (params.currency) {
+    search.set("currency", params.currency);
+  }
+  if (params.overdueOnly) {
+    search.set("overdueOnly", "true");
+  }
+  if (params.dueSoonOnly) {
+    search.set("dueSoonOnly", "true");
+  }
+  const query = search.toString();
+  return apiRequest<AccountPayableSummaryDto[]>(`/api/accounts-payable${query ? `?${query}` : ""}`);
+}
+
+export function fetchAccountPayableDetail(id: number): Promise<AccountPayableDetailDto> {
+  return apiRequest<AccountPayableDetailDto>(`/api/accounts-payable/${id}`);
+}
+
+export function registerSupplierPayment(
+  id: number,
+  payload: RegisterSupplierPaymentPayload,
+): Promise<AccountPayableDetailDto> {
+  return apiRequest<AccountPayableDetailDto>(`/api/accounts-payable/${id}/payments`, {
+    method: "POST",
+    body: payload,
+  });
+}

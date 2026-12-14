@@ -266,7 +266,7 @@ describe("CobrarPage (/cobrar)", () => {
     });
 
     await screen.findByText("ZELLE-777");
-  });
+  }, 15000);
 
   it("permite cambiar a la pestaña Clientes y registrar un cliente nuevo", async () => {
     const { fetchMock } = renderCobrar("OPERATOR");

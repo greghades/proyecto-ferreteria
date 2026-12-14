@@ -17,6 +17,7 @@ import { CancelSaleDialog } from "@/components/app/CancelSaleDialog";
 import { useAuth } from "@/lib/auth";
 import { fmtUsd, fmtVes, fmtDate } from "@/lib/store";
 import {
+  fetchAccountsPayable,
   fetchCashDailySummary,
   fetchInventoryMovements,
   fetchLowStockAlerts,
@@ -86,6 +87,23 @@ function Dashboard() {
     queryFn: () => fetchSales({ date: summaryDate }),
   });
 
+  const { data: openPayables = [] } = useQuery({
+    queryKey: ["accounts-payable", "dashboard"],
+    queryFn: () => fetchAccountsPayable({}),
+  });
+
+  const apAlerts = useMemo(() => {
+    let overdue = 0;
+    let dueSoon = 0;
+    for (const ap of openPayables) {
+      if (ap.status === "UNPAID" || ap.status === "PARTIALLY_PAID") {
+        if (ap.overdue) overdue++;
+        if (ap.dueSoon) dueSoon++;
+      }
+    }
+    return { overdue, dueSoon };
+  }, [openPayables]);
+
   const categoriesCount = useMemo(
     () => new Set(products.map((p) => p.categoryId)).size,
     [products],
@@ -103,6 +121,21 @@ function Dashboard() {
   return (
     <>
       <PageHeader title="Dashboard" subtitle="Resumen de la operación y cuadre diario de caja" />
+
+      {(apAlerts.overdue > 0 || apAlerts.dueSoon > 0) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="size-4 shrink-0 text-amber-700" />
+            <span>
+              Cuentas por Pagar: <strong>{apAlerts.overdue} vencida(s)</strong> y{" "}
+              <strong>{apAlerts.dueSoon} próxima(s) a vencer</strong>.
+            </span>
+          </div>
+          <Link to="/compras" className="text-xs font-semibold underline">
+            Ir a Compras y CxP →
+          </Link>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
