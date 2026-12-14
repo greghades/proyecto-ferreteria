@@ -65,9 +65,26 @@ public class SecurityConfig {
                                                 "No tiene permisos para ejecutar esta acción",
                                                 request.getRequestURI())))
                 .authorizeHttpRequests(
-                        auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)
+                                .permitAll()
                                 .requestMatchers("/error").permitAll()
                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/",
+                                        "/index.html",
+                                        "/assets/**",
+                                        "/logo-vm.png",
+                                        "/favicon.ico",
+                                        "/robots.txt",
+                                        "/login",
+                                        "/catalogo",
+                                        "/pos",
+                                        "/cobrar",
+                                        "/inventario",
+                                        "/importar",
+                                        "/compras")
+                                .permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/exchange-rates/manual")

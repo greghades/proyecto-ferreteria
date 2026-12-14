@@ -49,6 +49,12 @@ replay_pid*
 *.sql.gz
 
 # =========================
+# Empaquetado Release y Binarios Locales
+# =========================
+backend/src/main/resources/static/
+vendor/
+
+# =========================
 # Logs y temporales
 # =========================
 logs/

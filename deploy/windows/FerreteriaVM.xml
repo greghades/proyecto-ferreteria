@@ -1,0 +1,26 @@
+<service>
+  <id>FerreteriaVM</id>
+  <name>Ferreteria V&amp;M</name>
+  <description>Servidor local POS, Inventario y Facturación Interna de Ferretería V&amp;M</description>
+
+  <!-- instalar.ps1 actualiza executable con runtime\jre\bin\java.exe si existe -->
+  <executable>java</executable>
+  <arguments>-Xms256m -Xmx768m -Dfile.encoding=UTF-8 -jar "C:\FerreteriaVM\app\ferreteria-vm.jar"</arguments>
+  <workingdirectory>C:\FerreteriaVM\app</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <depend>postgresql-x64-16</depend>
+  <delayedAutoStart>true</delayedAutoStart>
+
+  <onfailure action="restart" delay="5 sec" />
+  <onfailure action="restart" delay="15 sec" />
+  <resetfailure>1 hour</resetfailure>
+
+  <logpath>C:\FerreteriaVM\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+
+  <!-- Variables de entorno sincronizadas desde C:\FerreteriaVM\config\ferreteria.env -->
+</service>

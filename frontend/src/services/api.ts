@@ -59,7 +59,13 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 
 export function getApiBaseUrl(): string {
   const envUrl = (import.meta.env as Record<string, string | undefined>)["VITE_API_URL"];
-  return (envUrl ?? "http://localhost:8080").replace(/\/+$/, "");
+  if (envUrl !== undefined) {
+    return envUrl.replace(/\/+$/, "");
+  }
+  if (import.meta.env.PROD && typeof window !== "undefined") {
+    return "";
+  }
+  return "http://localhost:8080";
 }
 
 export function getStoredToken(): string | null {
