@@ -50,4 +50,9 @@ public class ExchangeRateController {
     public BcvSyncResponse syncBcv(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         return exchangeRateService.syncFromBcv(currentUser);
     }
+
+    @PostMapping("/sync-bcv/auto")
+    public BcvSyncResponse autoSyncBcv(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return exchangeRateService.autoSyncFromBcv(currentUser);
+    }
 }

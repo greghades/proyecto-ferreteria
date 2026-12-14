@@ -927,6 +927,7 @@ function Pos() {
                   <TableHead>Hora</TableHead>
                   <TableHead>Cajero</TableHead>
                   <TableHead>Moneda</TableHead>
+                  <TableHead className="text-right">Tasa del día</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="text-right">Acciones</TableHead>
@@ -944,6 +945,9 @@ function Pos() {
                     <TableCell className="text-xs">{s.createdByFullName}</TableCell>
                     <TableCell>
                       <Badge variant="secondary">{s.currency}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
+                      {fmtVes(s.exchangeRateValue)}
                     </TableCell>
                     <TableCell>
                       {s.saleStatus === "CANCELLED" ? (

@@ -880,6 +880,7 @@ function ComprasPage() {
                       <TableHead>Proveedor</TableHead>
                       <TableHead>Ref.</TableHead>
                       <TableHead>Condición</TableHead>
+                      <TableHead className="text-right">Tasa del día</TableHead>
                       <TableHead className="text-right">Total</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
@@ -893,6 +894,9 @@ function ComprasPage() {
                         <TableCell className="text-xs">{p.supplierReference ?? "—"}</TableCell>
                         <TableCell className="text-xs">
                           {p.paymentCondition === "CREDIT" ? "Crédito" : "Contado"} ({p.currency})
+                        </TableCell>
+                        <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
+                          {fmtVes(p.exchangeRateValue)}
                         </TableCell>
                         <TableCell className="text-right font-medium tabular-nums">
                           {fmtAmount(p.currency, p.totalOriginalAmount)}

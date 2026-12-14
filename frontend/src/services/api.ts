@@ -184,6 +184,12 @@ export function syncBcvExchangeRate(): Promise<BcvSyncResult> {
   });
 }
 
+export function syncBcvAutoExchangeRate(): Promise<BcvSyncResult> {
+  return apiRequest<BcvSyncResult>("/api/exchange-rates/sync-bcv/auto", {
+    method: "POST",
+  });
+}
+
 // --- Catálogo: Categorías, Unidades, Productos y Presentaciones ---
 
 export type CategoryDto = {

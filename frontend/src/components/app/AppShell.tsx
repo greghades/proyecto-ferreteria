@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -13,10 +14,11 @@ import {
   User,
   LogOut,
   RefreshCw,
+  History,
 } from "lucide-react";
 import { useOptionalAuth } from "@/lib/auth";
 import { useStore, fmtVes } from "@/lib/store";
-import { ApiError } from "@/services/api";
+import { ApiError, fetchExchangeRateHistory } from "@/services/api";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,15 +46,24 @@ const nav = [
 export function RateDialog({
   open,
   onOpenChange,
+  isAdmin = true,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  isAdmin?: boolean;
 }) {
   const auth = useOptionalAuth();
   const { rate, setRate } = useStore();
   const [val, setVal] = useState(String(rate));
   const [saving, setSaving] = useState(false);
   const [syncingBcv, setSyncingBcv] = useState(false);
+  const currentSource = auth?.exchangeRate?.source ?? "MANUAL";
+
+  const historyQuery = useQuery({
+    queryKey: ["exchange-rate-history", auth?.exchangeRate?.id ?? null],
+    queryFn: fetchExchangeRateHistory,
+    enabled: open && Boolean(auth),
+  });
 
   useEffect(() => {
     if (open) {
@@ -131,43 +142,98 @@ export function RateDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Actualizar tasa de cambio USD → VES</DialogTitle>
+          <DialogTitle>
+            {isAdmin ? "Tasa de cambio USD → VES" : "Historial de tasa USD → VES"}
+          </DialogTitle>
           <DialogDescription>
-            Registra una tasa manual o consulta el BCV (si no hay Internet se conserva la última
-            tasa guardada).
+            {isAdmin
+              ? "Registra una tasa manual o consulta el BCV oficial (si no hay Internet se conserva la última tasa guardada)."
+              : "Consulta la tasa vigente y el historial de tasas registradas por día."}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-2">
-          <label htmlFor="manual-rate-input" className="text-sm font-medium">
-            Bs. por 1 USD
-          </label>
-          <Input
-            id="manual-rate-input"
-            type="number"
-            step="0.0001"
-            min="0.0001"
-            value={val}
-            onChange={(e) => setVal(e.target.value)}
-            aria-label="Nueva tasa"
-            disabled={busy}
-          />
-        </div>
-        <DialogFooter className="flex flex-wrap gap-2 sm:justify-between">
-          {auth && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleSyncBcv}
-              disabled={busy}
-            >
-              <RefreshCw className={`mr-1.5 size-4 ${syncingBcv ? "animate-spin" : ""}`} />
-              {syncingBcv ? "Consultando BCV…" : "Consultar BCV"}
-            </Button>
-          )}
-          <Button type="button" onClick={handleSaveManual} disabled={busy}>
-            {saving ? "Guardando…" : "Guardar tasa"}
-          </Button>
-        </DialogFooter>
+        {isAdmin && (
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <label htmlFor="manual-rate-input" className="text-sm font-medium">
+                Bs. por 1 USD
+              </label>
+              <Input
+                id="manual-rate-input"
+                type="number"
+                step="0.0001"
+                min="0.0001"
+                value={val}
+                onChange={(e) => setVal(e.target.value)}
+                aria-label="Nueva tasa"
+                disabled={busy}
+              />
+            </div>
+            <DialogFooter className="flex flex-wrap gap-2 sm:justify-between">
+              {auth && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleSyncBcv}
+                  disabled={busy}
+                >
+                  <RefreshCw className={`mr-1.5 size-4 ${syncingBcv ? "animate-spin" : ""}`} />
+                  {syncingBcv
+                    ? "Consultando BCV…"
+                    : currentSource === "MANUAL"
+                      ? "Consultar BCV oficial"
+                      : "Consultar BCV"}
+                </Button>
+              )}
+              <Button type="button" onClick={handleSaveManual} disabled={busy}>
+                {saving ? "Guardando…" : "Guardar tasa"}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+        {auth && (
+          <div className="space-y-2 border-t pt-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium">Historial diario de tasas</h3>
+              <span className="text-xs text-muted-foreground">Más recientes primero</span>
+            </div>
+            <div className="max-h-48 overflow-y-auto rounded-md border">
+              {historyQuery.isLoading ? (
+                <p className="p-3 text-center text-xs text-muted-foreground">
+                  Cargando historial…
+                </p>
+              ) : (historyQuery.data ?? []).length === 0 ? (
+                <p className="p-3 text-center text-xs text-muted-foreground">
+                  Sin registros históricos disponibles.
+                </p>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-muted/70 text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-1.5 text-left font-medium">Fecha</th>
+                      <th className="px-3 py-1.5 text-left font-medium">Fuente</th>
+                      <th className="px-3 py-1.5 text-right font-medium">Tasa</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {(historyQuery.data ?? []).map((item) => (
+                      <tr key={item.id}>
+                        <td className="px-3 py-1.5 font-mono">{item.referenceDate}</td>
+                        <td className="px-3 py-1.5">
+                          <Badge variant="outline" className="text-[10px]">
+                            {item.source}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-medium tabular-nums">
+                          {fmtVes(item.rateVesPerUsd)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -240,7 +306,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Badge variant="outline" className="text-[11px] font-medium">
                 {sourceLabel}
               </Badge>
-              {isAdmin && (
+              {isAdmin ? (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -250,6 +316,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <Pencil className="size-3.5" />
                 </Button>
+              ) : (
+                auth && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-7"
+                    onClick={() => setRateOpen(true)}
+                    aria-label="Ver historial de tasas"
+                  >
+                    <History className="size-3.5" />
+                  </Button>
+                )
               )}
             </div>
             {auth && (
@@ -280,7 +358,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
         <main className="flex-1 p-6">{children}</main>
       </div>
-      <RateDialog open={rateOpen} onOpenChange={setRateOpen} />
+      <RateDialog open={rateOpen} onOpenChange={setRateOpen} isAdmin={isAdmin} />
     </div>
   );
 }

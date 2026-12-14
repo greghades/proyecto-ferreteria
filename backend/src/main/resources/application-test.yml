@@ -19,5 +19,6 @@ app:
     url: http://127.0.0.1:59999/offline
     timeout-ms: 500
     sync-on-startup: false
+    auto-sync-cooldown-seconds: 0
   cors:
     allowed-origins: http://localhost:5173,http://localhost:3000

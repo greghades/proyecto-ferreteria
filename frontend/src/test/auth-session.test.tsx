@@ -188,4 +188,100 @@ describe("Sesión JWT, RBAC UI y Tasa USD/VES", () => {
     });
     expect(screen.getByRole("button", { name: /guardar tasa/i })).toBeInTheDocument();
   });
+
+  it("sincroniza automáticamente la tasa al abrir la app y permite a OPERATOR ver el historial diario en solo lectura", async () => {
+    setStoredToken("token-operador");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: 2,
+            username: "operador",
+            fullName: "Operador Mostrador",
+            role: "OPERATOR",
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/exchange-rates/current")) {
+        return new Response(
+          JSON.stringify({
+            id: 1,
+            referenceDate: "2026-12-13",
+            source: "BCV",
+            rateVesPerUsd: 60.0,
+            recordedAt: "2026-12-13T12:00:00Z",
+            createdByUserId: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/exchange-rates/sync-bcv/auto") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            synced: true,
+            offlineFallback: false,
+            message: "Tasa BCV actualizada automáticamente.",
+            currentRate: {
+              id: 2,
+              referenceDate: "2026-12-14",
+              source: "BCV",
+              rateVesPerUsd: 64.5,
+              recordedAt: "2026-12-14T12:00:00Z",
+              createdByUserId: 2,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/exchange-rates/history")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 2,
+              referenceDate: "2026-12-14",
+              source: "BCV",
+              rateVesPerUsd: 64.5,
+              recordedAt: "2026-12-14T12:00:00Z",
+              createdByUserId: 2,
+            },
+            {
+              id: 1,
+              referenceDate: "2026-12-13",
+              source: "MANUAL",
+              rateVesPerUsd: 60.0,
+              recordedAt: "2026-12-13T12:00:00Z",
+              createdByUserId: 1,
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    renderAppShellWithMockFetch(fetchMock as unknown as typeof fetch);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/exchange-rates/sync-bcv/auto"),
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/64[.,]50/)).toBeInTheDocument();
+    });
+
+    const historyBtn = screen.getByRole("button", { name: /ver historial de tasas/i });
+    fireEvent.click(historyBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("2026-12-14")).toBeInTheDocument();
+      expect(screen.getByText("2026-12-13")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: /guardar tasa/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /consultar bcv/i })).not.toBeInTheDocument();
+  });
 });

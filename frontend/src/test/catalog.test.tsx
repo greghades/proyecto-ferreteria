@@ -255,4 +255,19 @@ describe("Catálogo y Buscador Rápido UI", () => {
     expect(screen.queryByLabelText(/Stock inicial/i)).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText(/autogenerar INT-XXXX/i)).toBeInTheDocument();
   });
+
+  it("dispara sincronización automática de tasa BCV al abrir la lista de precios", async () => {
+    const fetchMock = renderCatalogoWithRole("OPERATOR");
+
+    await waitFor(() => {
+      expect(screen.getByText("Cable THW #12")).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/exchange-rates/sync-bcv/auto"),
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+  });
 });

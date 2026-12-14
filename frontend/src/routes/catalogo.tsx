@@ -57,9 +57,13 @@ function calculateEffectiveMarkup(cost: number, salePrice: number): number | nul
 }
 
 function Catalogo() {
-  const { user, exchangeRate } = useAuth();
+  const { user, exchangeRate, syncBcvAuto } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    void syncBcvAuto();
+  }, [syncBcvAuto]);
 
   const [q, setQ] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);

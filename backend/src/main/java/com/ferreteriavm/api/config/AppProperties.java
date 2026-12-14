@@ -44,9 +44,10 @@ public class AppProperties {
     }
 
     public static class Bcv {
-        private String url = "https://www.bcv.org.ve/";
+        private String url = "https://ve.dolarapi.com/v1/dolares/oficial";
         private int timeoutMs = 4000;
         private boolean syncOnStartup = true;
+        private long autoSyncCooldownSeconds = 300L;
 
         public String getUrl() {
             return url;
@@ -70,6 +71,14 @@ public class AppProperties {
 
         public void setSyncOnStartup(boolean syncOnStartup) {
             this.syncOnStartup = syncOnStartup;
+        }
+
+        public long getAutoSyncCooldownSeconds() {
+            return autoSyncCooldownSeconds;
+        }
+
+        public void setAutoSyncCooldownSeconds(long autoSyncCooldownSeconds) {
+            this.autoSyncCooldownSeconds = autoSyncCooldownSeconds;
         }
     }
 

@@ -42,7 +42,7 @@ class BcvStartupSyncOfflineTest {
 
     @Test
     void startupListenerDoesNotFailOfflineAndCurrentRateRemainsAvailable() throws Exception {
-        when(bcvRateClient.fetchCurrentUsdRate())
+        when(bcvRateClient.fetchCurrentUsdQuote())
                 .thenThrow(new RuntimeException("Sin conexión a Internet"));
 
         assertThatCode(() -> startupSyncListener.onApplicationReady())
