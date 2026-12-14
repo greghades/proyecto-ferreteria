@@ -106,6 +106,7 @@ function renderCompras(role: "ADMIN" | "OPERATOR") {
     createdAt: `${today}T09:00:00Z`,
   };
 
+  let products: ProductDto[] = [...productsFixture];
   let payables: AccountPayableSummaryDto[] = [baseAp];
 
   let apDetail: AccountPayableDetailDto = {
@@ -144,8 +145,63 @@ function renderCompras(role: "ADMIN" | "OPERATOR") {
     if (url.endsWith("/api/payment-methods")) {
       return new Response(JSON.stringify(paymentMethodsFixture), { status: 200 });
     }
+    if (url.endsWith("/api/categories")) {
+      return new Response(
+        JSON.stringify([
+          { id: 1, name: "General", description: "General" },
+          { id: 2, name: "Pinturas", description: "Pinturas y brochas" },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/units")) {
+      return new Response(
+        JSON.stringify([
+          { id: 1, name: "Unidad", abbreviation: "UND", allowsFraction: false },
+          { id: 2, name: "Metro", abbreviation: "m", allowsFraction: true },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (url.includes("/api/products") && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const created: ProductDto = {
+        id: 99,
+        code: body.code ?? "INT-0099",
+        name: body.name,
+        categoryId: body.categoryId,
+        categoryName: body.categoryId === 2 ? "Pinturas" : "General",
+        baseUnitId: body.baseUnitId,
+        baseUnitName: body.baseUnitId === 2 ? "Metro" : "Unidad",
+        baseUnitAbbreviation: body.baseUnitId === 2 ? "m" : "UND",
+        baseUnitAllowsFraction: body.baseUnitId === 2,
+        referenceUnitCostBaseUsd: body.referenceUnitCostBaseUsd ?? 0,
+        markupPct: body.markupPct ?? 40,
+        effectiveMarkupPct: body.markupPct ?? 40,
+        salePrice: body.salePrice ?? +((body.referenceUnitCostBaseUsd ?? 0) * 1.4).toFixed(4),
+        salePriceVes: +(((body.referenceUnitCostBaseUsd ?? 0) * 1.4) * 60).toFixed(4),
+        offerPriceUsd: body.offerPriceUsd ?? null,
+        pricePending: (body.referenceUnitCostBaseUsd ?? 0) === 0 && !body.salePrice,
+        minimumStock: body.minimumStock ?? 0,
+        currentStock: 0,
+        lowStock: true,
+        active: true,
+        units: [],
+        createdAt: `${today}T10:00:00Z`,
+        updatedAt: `${today}T10:00:00Z`,
+      };
+      products = [...products, created];
+      return new Response(JSON.stringify(created), { status: 201 });
+    }
     if (url.includes("/api/products")) {
-      return new Response(JSON.stringify(productsFixture), { status: 200 });
+      const parsed = new URL(url, "http://localhost");
+      const q = (parsed.searchParams.get("q") ?? "").trim().toLowerCase();
+      const filtered = q
+        ? products.filter(
+            (p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q),
+          )
+        : products;
+      return new Response(JSON.stringify(filtered), { status: 200 });
     }
     if (url.includes("/api/suppliers") && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}"));
@@ -424,5 +480,83 @@ describe("ComprasPage (/compras)", () => {
       ([url, init]) => typeof url === "string" && url.endsWith("/api/purchases") && init?.method === "POST",
     );
     expect(postPurchaseCalls).toHaveLength(0);
+  });
+
+  it("permite registrar un producto nuevo desde /compras sin perder la compra en curso y validando enteros", async () => {
+    const { fetchMock } = renderCompras("ADMIN");
+
+    const supplierSelect = (await screen.findByLabelText("Proveedor")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(screen.getAllByText(/Distribuidora Ferretera/).length).toBeGreaterThan(0),
+    );
+    fireEvent.change(supplierSelect, { target: { value: "20" } });
+
+    // Agrega una primera línea a la compra
+    fireEvent.change(screen.getByLabelText("Buscar producto"), { target: { value: "Esmeril" } });
+    fireEvent.click(await screen.findByText(/ESM-01 — Esmeril Angular/));
+    fireEvent.change(screen.getByLabelText("Cantidad compra"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Costo unitario"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    expect(screen.getByText("Esmeril Angular")).toBeInTheDocument();
+
+    // Busca un producto inexistente y abre el modal de alta rápida prellenado
+    fireEvent.change(screen.getByLabelText("Buscar producto"), {
+      target: { value: "Brocha 3 pulgadas" },
+    });
+    const quickCreateBtn = await screen.findByRole("button", {
+      name: /Crear .*Brocha 3 pulgadas.* en catálogo/i,
+    });
+    fireEvent.click(quickCreateBtn);
+
+    const nameInput = (await screen.findByLabelText("Nombre *")) as HTMLInputElement;
+    expect(nameInput.value).toBe("Brocha 3 pulgadas");
+
+    await waitFor(() =>
+      expect((screen.getByLabelText("Unidad base *") as HTMLSelectElement).value).toBe("1"),
+    );
+
+    // Intento inválido: stock mínimo decimal en unidad entera
+    fireEvent.change(screen.getByLabelText(/Stock mínimo/i), { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y seleccionar" }));
+
+    const failedPost = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        typeof url === "string" && url.includes("/api/products") && init?.method === "POST",
+    );
+    expect(failedPost).toBeUndefined();
+
+    // Corrige a entero, ingresa costo USD y guarda con código vacío (autogenerado)
+    fireEvent.change(screen.getByLabelText(/Stock mínimo/i), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Costo USD (opc.)"), { target: { value: "3.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y seleccionar" }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          typeof url === "string" && url.includes("/api/products") && init?.method === "POST",
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(String((postCall?.[1] as RequestInit)?.body ?? "{}"));
+      expect(body.code).toBeNull();
+      expect(body.name).toBe("Brocha 3 pulgadas");
+      expect(body.minimumStock).toBe(5);
+    });
+
+    // Verifica que proveedor y primera línea siguen intactos y el nuevo producto está preseleccionado
+    expect(supplierSelect.value).toBe("20");
+    expect(screen.getByText("Esmeril Angular")).toBeInTheDocument();
+    await waitFor(() => {
+      expect((screen.getByLabelText("Buscar producto") as HTMLInputElement).value).toBe(
+        "INT-0099 — Brocha 3 pulgadas",
+      );
+    });
+    expect((screen.getByLabelText("Costo unitario") as HTMLInputElement).value).toBe("3.5");
+
+    // Agrega la nueva línea directamente a la misma compra
+    fireEvent.change(screen.getByLabelText("Cantidad compra"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+
+    expect(screen.getByText("Brocha 3 pulgadas")).toBeInTheDocument();
+    expect(screen.getByText("Esmeril Angular")).toBeInTheDocument();
   });
 });

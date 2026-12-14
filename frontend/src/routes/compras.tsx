@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Trash2,
@@ -20,21 +20,25 @@ import { fmtDate, fmtUsd, fmtVes } from "@/lib/store";
 import {
   cancelPurchase,
   confirmPurchase,
+  createProduct,
   createPurchase,
   createSupplier,
   fetchAccountPayableDetail,
   fetchAccountsPayable,
+  fetchCategories,
   fetchPaymentMethods,
   fetchProducts,
   fetchPurchaseDetail,
   fetchPurchases,
   fetchSuppliers,
+  fetchUnits,
   registerSupplierPayment,
   updateSupplier,
   updateSupplierStatus,
   type AccountPayableStatus,
   type PaymentCondition,
   type ProductDto,
+  type ProductPayload,
   type PurchaseCurrency,
   type PurchaseStatus,
   type SupplierDto,
@@ -154,6 +158,8 @@ function ComprasPage() {
   const [selectedUnitId, setSelectedUnitId] = useState<number | "">("");
   const [lineQty, setLineQty] = useState("");
   const [lineCost, setLineCost] = useState("");
+  const [quickProdOpen, setQuickProdOpen] = useState(false);
+  const [quickProdInitialName, setQuickProdInitialName] = useState("");
 
   // Listado / detalle / anulación compras
   const [purchaseQ, setPurchaseQ] = useState("");
@@ -670,6 +676,23 @@ function ComprasPage() {
               </div>
 
               <div className="rounded-md border p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Agregar productos a la compra
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setQuickProdInitialName(selectedProduct ? "" : prodTerm);
+                      setQuickProdOpen(true);
+                    }}
+                  >
+                    <Plus className="mr-1 size-3.5" />
+                    Nuevo producto
+                  </Button>
+                </div>
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px_100px_120px_auto]">
                   <div className="relative">
                     <Input
@@ -685,9 +708,24 @@ function ComprasPage() {
                     {prodTerm.length > 0 && !selectedProduct && (
                       <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-md border bg-popover shadow-md">
                         {products.length === 0 ? (
-                          <p className="px-3 py-2.5 text-xs text-muted-foreground">
-                            Sin resultados para &ldquo;{prodTerm}&rdquo;
-                          </p>
+                          <div className="space-y-2 px-3 py-2.5 text-xs">
+                            <p className="text-muted-foreground">
+                              Sin resultados para &ldquo;{prodTerm}&rdquo;
+                            </p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="h-7 w-full justify-start text-xs"
+                              onClick={() => {
+                                setQuickProdInitialName(prodTerm);
+                                setQuickProdOpen(true);
+                              }}
+                            >
+                              <Plus className="mr-1 size-3.5" />
+                              Crear &ldquo;{prodTerm}&rdquo; en catálogo
+                            </Button>
+                          </div>
                         ) : (
                           products.slice(0, 10).map((p) => (
                             <button
@@ -1597,6 +1635,348 @@ function ComprasPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <QuickCreateProductDialog
+        open={quickProdOpen}
+        initialName={quickProdInitialName}
+        onOpenChange={setQuickProdOpen}
+        onCreated={(created) => {
+          setSelectedProduct(created);
+          setProdSearch(`${created.code} — ${created.name}`);
+          setSelectedUnitId("");
+          const baseCost = created.referenceUnitCostBaseUsd ?? 0;
+          const defaultCost =
+            currency === "USD" ? baseCost : +(baseCost * rate).toFixed(2);
+          setLineCost(defaultCost > 0 ? String(defaultCost) : "");
+        }}
+      />
     </>
+  );
+}
+
+function QuickCreateProductDialog({
+  open,
+  initialName,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  initialName: string;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (product: ProductDto) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [categoryId, setCategoryId] = useState<number | "">("");
+  const [baseUnitId, setBaseUnitId] = useState<number | "">("");
+  const [costUsd, setCostUsd] = useState("");
+  const [markupPct, setMarkupPct] = useState("40");
+  const [salePriceUsd, setSalePriceUsd] = useState("");
+  const [offerPriceUsd, setOfferPriceUsd] = useState("");
+  const [minimumStock, setMinimumStock] = useState("0");
+
+  const { data: categories = [] } = useQuery({
+    queryKey: ["catalog-categories"],
+    queryFn: fetchCategories,
+    enabled: open,
+  });
+
+  const { data: units = [] } = useQuery({
+    queryKey: ["catalog-units"],
+    queryFn: fetchUnits,
+    enabled: open,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    setCode("");
+    setName(initialName.trim());
+    setCostUsd("");
+    setMarkupPct("40");
+    setSalePriceUsd("");
+    setOfferPriceUsd("");
+    setMinimumStock("0");
+  }, [open, initialName]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (categoryId === "" && categories.length > 0) {
+      const def =
+        categories.find((c) => c.name.toLowerCase() === "general") ?? categories[0];
+      if (def) setCategoryId(def.id);
+    }
+  }, [open, categories, categoryId]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (baseUnitId === "" && units.length > 0) {
+      const def =
+        units.find((u) => u.abbreviation.toUpperCase() === "UND") ?? units[0];
+      if (def) setBaseUnitId(def.id);
+    }
+  }, [open, units, baseUnitId]);
+
+  const selectedBaseUnit = useMemo(
+    () => units.find((u) => u.id === baseUnitId) ?? null,
+    [units, baseUnitId],
+  );
+  const baseAllowsFraction = selectedBaseUnit?.allowsFraction ?? false;
+
+  const createMutation = useMutation({
+    mutationFn: (payload: ProductPayload) => createProduct(payload),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: ["products", "compras"] });
+      void queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+      toast.success(`Producto ${created.code} — ${created.name} registrado en catálogo`);
+      onCreated(created);
+      onOpenChange(false);
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "No se pudo registrar el producto");
+    },
+  });
+
+  const handleSubmit = () => {
+    if (!name.trim()) {
+      toast.error("El nombre del producto es obligatorio");
+      return;
+    }
+    if (categoryId === "" || baseUnitId === "") {
+      toast.error("Selecciona categoría y unidad base");
+      return;
+    }
+    const minStockNum = minimumStock.trim() === "" ? 0 : Number(minimumStock);
+    if (!Number.isFinite(minStockNum) || minStockNum < 0) {
+      toast.error("El stock mínimo debe ser mayor o igual a 0");
+      return;
+    }
+    if (!baseAllowsFraction && !Number.isInteger(minStockNum)) {
+      toast.error(
+        `El stock mínimo debe ser un número entero para la unidad ${selectedBaseUnit?.name ?? "seleccionada"}`,
+      );
+      return;
+    }
+
+    const costNum = costUsd.trim() === "" ? 0 : Number(costUsd);
+    if (!Number.isFinite(costNum) || costNum < 0) {
+      toast.error("El costo USD debe ser mayor o igual a 0");
+      return;
+    }
+    const markupNum = markupPct.trim() === "" ? 40 : Number(markupPct);
+    if (!Number.isFinite(markupNum) || markupNum < 0) {
+      toast.error("El margen % debe ser mayor o igual a 0");
+      return;
+    }
+    const saleNum = salePriceUsd.trim() === "" ? null : Number(salePriceUsd);
+    if (saleNum !== null && (!Number.isFinite(saleNum) || saleNum < 0)) {
+      toast.error("El precio de venta USD debe ser mayor o igual a 0");
+      return;
+    }
+    const offerNum = offerPriceUsd.trim() === "" ? null : Number(offerPriceUsd);
+    if (offerNum !== null && (!Number.isFinite(offerNum) || offerNum <= 0)) {
+      toast.error("El precio oferta USD debe ser mayor que 0");
+      return;
+    }
+
+    createMutation.mutate({
+      code: code.trim() || null,
+      name: name.trim(),
+      categoryId: Number(categoryId),
+      baseUnitId: Number(baseUnitId),
+      referenceUnitCostBaseUsd: costNum,
+      markupPct: markupNum,
+      salePrice: saleNum,
+      offerPriceUsd: offerNum,
+      minimumStock: minStockNum,
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Registrar producto nuevo en catálogo</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-code"
+              >
+                Código (opcional)
+              </label>
+              <Input
+                id="qp-code"
+                placeholder="Vacío para autogenerar INT-XXXX"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-name"
+              >
+                Nombre *
+              </label>
+              <Input
+                id="qp-name"
+                placeholder="Ej. Brocha 3 pulgadas"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-category"
+              >
+                Categoría *
+              </label>
+              <select
+                id="qp-category"
+                className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : "")}
+              >
+                <option value="">Seleccione...</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-unit"
+              >
+                Unidad base *
+              </label>
+              <select
+                id="qp-unit"
+                className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
+                value={baseUnitId}
+                onChange={(e) => setBaseUnitId(e.target.value ? Number(e.target.value) : "")}
+              >
+                <option value="">Seleccione...</option>
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.abbreviation}) —{" "}
+                    {u.allowsFraction ? "Permite decimales" : "Solo enteros"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-cost"
+              >
+                Costo USD (opc.)
+              </label>
+              <Input
+                id="qp-cost"
+                type="number"
+                step="0.0001"
+                min="0"
+                placeholder="0.00"
+                value={costUsd}
+                onChange={(e) => setCostUsd(e.target.value)}
+              />
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-markup"
+              >
+                Margen %
+              </label>
+              <Input
+                id="qp-markup"
+                type="number"
+                step="0.01"
+                min="0"
+                value={markupPct}
+                onChange={(e) => setMarkupPct(e.target.value)}
+              />
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-sale"
+              >
+                Precio venta USD
+              </label>
+              <Input
+                id="qp-sale"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Auto"
+                value={salePriceUsd}
+                onChange={(e) => setSalePriceUsd(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-offer"
+              >
+                Oferta USD (opcional)
+              </label>
+              <Input
+                id="qp-offer"
+                type="number"
+                step="0.01"
+                min="0.01"
+                placeholder="Sin oferta"
+                value={offerPriceUsd}
+                onChange={(e) => setOfferPriceUsd(e.target.value)}
+              />
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+                htmlFor="qp-min-stock"
+              >
+                Stock mínimo ({baseAllowsFraction ? "decimales" : "solo enteros"})
+              </label>
+              <Input
+                id="qp-min-stock"
+                type="number"
+                step={baseAllowsFraction ? "0.01" : "1"}
+                min="0"
+                value={minimumStock}
+                onChange={(e) => setMinimumStock(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            disabled={createMutation.isPending}
+            onClick={handleSubmit}
+          >
+            {createMutation.isPending ? "Guardando..." : "Guardar y seleccionar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
