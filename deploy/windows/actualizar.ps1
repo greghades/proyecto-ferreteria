@@ -22,12 +22,28 @@ if (-not (Test-Path $EnvFile)) {
 
 $EnvMap = @{}
 foreach ($line in Get-Content $EnvFile -Encoding UTF8) {
-    if ($line -match "^\s*([^#=]+?)\s*=\s*(.+?)\s*$") {
-        $EnvMap[$matches[1]] = $matches[2]
-    }
+    $trimmed = $line.Trim()
+    if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
+    $idx = $trimmed.IndexOf("=")
+    if ($idx -le 0) { continue }
+    $EnvMap[$trimmed.Substring(0, $idx).Trim()] = $trimmed.Substring($idx + 1).Trim()
 }
 
 $Port = if ($EnvMap["SERVER_PORT"]) { [int]$EnvMap["SERVER_PORT"] } else { 8080 }
+$PgHost = "localhost"
+$PgPort = "5433"
+$DbName = "ferreteria_vm"
+if ($EnvMap["DB_URL"] -match "^jdbc:postgresql://([^:/]+):(\d+)/([^?]+)") {
+    $PgHost = $matches[1]
+    $PgPort = $matches[2]
+    $DbName = $matches[3]
+}
+elseif ($EnvMap["DB_URL"] -match "^jdbc:postgresql://([^:/]+)/([^?]+)") {
+    $PgHost = $matches[1]
+    $PgPort = "5432"
+    $DbName = $matches[2]
+}
+
 $AppDir = Join-Path $InstallDir "app"
 $CurrentJar = Join-Path $AppDir "ferreteria-vm.jar"
 $BackupJar = Join-Path $AppDir "ferreteria-vm.jar.bak"
@@ -38,32 +54,48 @@ New-Item -ItemType Directory -Path $BackupsDir -Force | Out-Null
 # 1. Respaldo preventivo de base de datos (pg_dump)
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $PgDump = @(
-    "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe",
+    "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe",
     "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe",
+    "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe",
     "C:\Program Files\PostgreSQL\15\bin\pg_dump.exe"
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
+if (-not $PgDump) {
+    $cmd = Get-Command pg_dump.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $PgDump = $cmd.Source }
+}
+
 if ($PgDump -and $EnvMap["DB_USER"]) {
     $DumpFile = Join-Path $BackupsDir "pre-update-$Timestamp.dump"
-    Write-Host "Creando respaldo preventivo de BD en $DumpFile..." -ForegroundColor Cyan
+    Write-Host "Creando respaldo preventivo de BD '$DbName' ($PgHost`:$PgPort) en $DumpFile..." -ForegroundColor Cyan
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     $env:PGPASSWORD = $EnvMap["DB_PASSWORD"]
     try {
-        & $PgDump -h localhost -U $EnvMap["DB_USER"] -Fc -f $DumpFile "ferreteria_vm"
+        $dumpOut = & $PgDump -h $PgHost -p $PgPort -U $EnvMap["DB_USER"] -Fc -f $DumpFile $DbName 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "pg_dump finalizó con código $LASTEXITCODE`: $($dumpOut -join ' ')"
+        }
     }
     catch {
         Write-Warning "No se pudo ejecutar pg_dump preventivo: $_"
     }
     finally {
         Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $prevEap
     }
 }
 
 # 2. Detener servicio
 Write-Host "Deteniendo servicio FerreteriaVM..." -ForegroundColor Cyan
 $svc = Get-Service -Name "FerreteriaVM" -ErrorAction SilentlyContinue
-if ($svc -and $svc.Status -eq "Running") {
+if ($svc -and $svc.Status -ne "Stopped") {
     & $WinSwExe stop
-    Start-Sleep -Seconds 3
+    for ($i = 0; $i -lt 20; $i++) {
+        $svcNow = Get-Service -Name "FerreteriaVM" -ErrorAction SilentlyContinue
+        if (-not $svcNow -or $svcNow.Status -eq "Stopped") { break }
+        Start-Sleep -Milliseconds 500
+    }
 }
 
 # 3. Guardar .bak y reemplazar JAR

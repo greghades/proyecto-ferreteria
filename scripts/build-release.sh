@@ -42,6 +42,8 @@ mkdir -p "$RELEASE_DIR/app" "$RELEASE_DIR/config" "$RELEASE_DIR/logs" "$RELEASE_
 cp "$JAR_PATH" "$RELEASE_DIR/app/ferreteria-vm.jar"
 cp "$ROOT_DIR/deploy/windows/FerreteriaVM.xml" "$RELEASE_DIR/app/FerreteriaVM.xml"
 cp "$ROOT_DIR/deploy/windows/ferreteria.env.example" "$RELEASE_DIR/config/ferreteria.env.example"
+cp "$ROOT_DIR/deploy/windows/Asistente-Instalacion.bat" "$RELEASE_DIR/Asistente-Instalacion.bat"
+cp "$ROOT_DIR/deploy/windows/asistente.ps1" "$RELEASE_DIR/asistente.ps1"
 cp "$ROOT_DIR/deploy/windows/instalar.ps1" "$RELEASE_DIR/instalar.ps1"
 cp "$ROOT_DIR/deploy/windows/actualizar.ps1" "$RELEASE_DIR/actualizar.ps1"
 cp "$ROOT_DIR/deploy/windows/desinstalar.ps1" "$RELEASE_DIR/desinstalar.ps1"

@@ -62,6 +62,8 @@ New-Item -ItemType Directory -Path (Join-Path $ReleaseDir "backups") -Force | Ou
 Copy-Item $JarItem.FullName (Join-Path $ReleaseDir "app\ferreteria-vm.jar") -Force
 Copy-Item (Join-Path $RootDir "deploy\windows\FerreteriaVM.xml") (Join-Path $ReleaseDir "app\FerreteriaVM.xml") -Force
 Copy-Item (Join-Path $RootDir "deploy\windows\ferreteria.env.example") (Join-Path $ReleaseDir "config\ferreteria.env.example") -Force
+Copy-Item (Join-Path $RootDir "deploy\windows\Asistente-Instalacion.bat") (Join-Path $ReleaseDir "Asistente-Instalacion.bat") -Force
+Copy-Item (Join-Path $RootDir "deploy\windows\asistente.ps1") (Join-Path $ReleaseDir "asistente.ps1") -Force
 Copy-Item (Join-Path $RootDir "deploy\windows\instalar.ps1") (Join-Path $ReleaseDir "instalar.ps1") -Force
 Copy-Item (Join-Path $RootDir "deploy\windows\actualizar.ps1") (Join-Path $ReleaseDir "actualizar.ps1") -Force
 Copy-Item (Join-Path $RootDir "deploy\windows\desinstalar.ps1") (Join-Path $ReleaseDir "desinstalar.ps1") -Force
