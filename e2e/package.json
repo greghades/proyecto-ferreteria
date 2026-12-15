@@ -1,0 +1,19 @@
+{
+  "name": "ferreteria-vm-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Suite de pruebas End-to-End (Playwright) y generador de reportes para Ferreteria V&M",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report playwright-report",
+    "report:md": "node scripts/generate-markdown-report.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.16.5",
+    "typescript": "^5.8.3",
+    "xlsx": "^0.18.5"
+  }
+}
