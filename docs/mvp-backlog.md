@@ -16,6 +16,7 @@
 | **10** | `10-compra-crear-producto-rapido` | Modal de alta rápida de producto no registrado directamente desde `/compras` sin perder la compra en curso, con autogeneración de código `INT-XXXX`, validación de decimales y preselección inmediata. | `02`, `07`, `09` | Completado |
 | **11** | `11-ticket-termico-58mm` | Motor de impresión térmica aislado para rollo continuo de 58 mm (ancho útil 46 mm / 48 mm, alto contraste 203 DPI para YHD-58C / YHDAA) y vista previa compacta en `SaleReceiptDialog`. | `05` | Completado |
 | **12** | `12-portabilidad-instalador-windows-lan` | Empaquetado single-JAR (SPA embebido same-origin), asistente interactivo e instalador Windows sin Docker, servicio WinSW, acceso directo LAN, actualizador con rollback y guía de operación. | `01`, `11` | Completado |
+| **13** | `13-pruebas-e2e-playwright-reportes` | Matriz QA (`docs/qa/`), guía MCP (`@playwright/mcp`), suite E2E multiplataforma con `@playwright/test`, scripts `run-e2e.sh`/`ps1` y generación automática de reportes HTML, JSON y Markdown. | `01`–`12` | Completado |
 
 ## 2. Criterios de Cierre por Slice (Definition of Done)
 Para marcar un slice como `Completado`:
