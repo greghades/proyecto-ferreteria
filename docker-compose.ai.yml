@@ -89,6 +89,43 @@ services:
     networks:
       - ferreteria-ai-net
 
+  evolution-api:
+    image: evoapicloud/evolution-api:v2.3.8
+    container_name: ferreteria-ai-evolution
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${EVOLUTION_PORT:-8081}:8080"
+    environment:
+      SERVER_PORT: 8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:?EVOLUTION_API_KEY es obligatorio en .env.ai}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://${AI_POSTGRES_USER:-ferreteria_ai}:${AI_POSTGRES_PASSWORD}@ai-postgres:5432/${EVOLUTION_DB_NAME:-evolution_db}?schema=public
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
+      DATABASE_SAVE_DATA_CONTACTS: "true"
+      DATABASE_SAVE_DATA_CHATS: "true"
+      CACHE_REDIS_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+      WEBHOOK_GLOBAL_ENABLED: "true"
+      WEBHOOK_GLOBAL_URL: http://n8n:5678/webhook/whatsapp-agent
+      WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS: "false"
+      WEBHOOK_EVENTS_MESSAGES_UPSERT: "true"
+      DEL_INSTANCE: "false"
+    volumes:
+      - evolution_instances:/evolution/instances
+    depends_on:
+      ai-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - ferreteria-ai-net
+
 networks:
   ferreteria-ai-net:
     name: ferreteria-ai-net
@@ -99,3 +136,5 @@ volumes:
     name: ferreteria_ai_pgdata
   ai_n8n_data:
     name: ferreteria_ai_n8n_data
+  evolution_instances:
+    name: ferreteria_ai_evolution_instances
