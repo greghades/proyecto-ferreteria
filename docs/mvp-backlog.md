@@ -18,7 +18,16 @@
 | **12** | `12-portabilidad-instalador-windows-lan` | Empaquetado single-JAR (SPA embebido same-origin), asistente interactivo e instalador Windows sin Docker, servicio WinSW, acceso directo LAN, actualizador con rollback y guía de operación. | `01`, `11` | Completado |
 | **13** | `13-pruebas-e2e-playwright-reportes` | Matriz QA (`docs/qa/`), guía MCP (`@playwright/mcp`), suite E2E multiplataforma con `@playwright/test`, scripts `run-e2e.sh`/`ps1` y generación automática de reportes HTML, JSON y Markdown. | `01`–`12` | Completado |
 
-## 2. Criterios de Cierre por Slice (Definition of Done)
+## 2. Fase 2 — Ecosistema de Asistente IA y Automatización (`n8n` + `pgvector` + Gemini + WhatsApp)
+
+| Orden | ID de Cambio (`change-id`) | Módulo / Slice | Depende de | Estado |
+| :---: | :--- | :--- | :--- | :---: |
+| **14** | `14-n8n-pgvector-tunnel-infra` | Stack Docker separado (`n8n` + `pgvector`), inicialización BD vectorial Gemini (768 dims), exposición pública HTTPS (`ngrok` + túnel SSH) y verificación base. | `01`–`13` | Completado |
+| **15** | `15-rag-conocimiento-negocio-api-agente` | Pipeline RAG del negocio en `pgvector` + endpoints seguros de solo lectura/cotización en Spring Boot para `n8n` (sin exponer costos ni violar RBAC). | `14` | Pendiente |
+| **16** | `16-agente-whatsapp-cotizaciones-n8n` | Integración Evolution API en Docker (QR) + workflows `n8n` con Gemini (`gemini-2.5-flash` + `text-embedding-004`), RAG y cotizaciones en vivo (USD/VES/oferta divisas 100% USD). | `15` | Pendiente |
+| **17** | `17-asistente-admin-chat-notificaciones` | Chat asistente para `ADMIN` integrado en `frontend/` + agente de notificaciones y monitor en tiempo real de conversaciones de WhatsApp con escalamiento humano. | `16` | Pendiente |
+
+## 3. Criterios de Cierre por Slice (Definition of Done)
 Para marcar un slice como `Completado`:
 1. Migración Flyway aplicada limpiamente en PostgreSQL local.
 2. Endpoints REST probados con tests unitarios/integración (incluyendo casos de error: stock negativo, permisos de `OPERATOR`, moneda mezclada).

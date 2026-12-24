@@ -1,0 +1,101 @@
+services:
+  ai-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ferreteria-ai-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AI_POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_USER: ${AI_POSTGRES_USER:-ferreteria_ai}
+      POSTGRES_PASSWORD: ${AI_POSTGRES_PASSWORD:?AI_POSTGRES_PASSWORD es obligatorio en .env.ai}
+      POSTGRES_DB: ${N8N_DB_NAME:-n8n_db}
+      AI_DB_NAME: ${AI_DB_NAME:-ferreteria_ai}
+    volumes:
+      - ai_pgdata:/var/lib/postgresql/data
+      - ./ai/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AI_POSTGRES_USER:-ferreteria_ai} -d ${N8N_DB_NAME:-n8n_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ferreteria-ai-net
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.88.0
+    container_name: ferreteria-ai-n8n
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: ai-postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${N8N_DB_NAME:-n8n_db}
+      DB_POSTGRESDB_USER: ${AI_POSTGRES_USER:-ferreteria_ai}
+      DB_POSTGRESDB_PASSWORD: ${AI_POSTGRES_PASSWORD:?AI_POSTGRES_PASSWORD es obligatorio en .env.ai}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY es obligatorio en .env.ai}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-https}
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-true}
+      TZ: ${GENERIC_TIMEZONE:-America/Caracas}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-America/Caracas}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ai_n8n_data:/home/node/.n8n
+    depends_on:
+      ai-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - ferreteria-ai-net
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: ferreteria-ai-ngrok
+    restart: unless-stopped
+    profiles:
+      - ngrok
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+      NGROK_DOMAIN: ${NGROK_DOMAIN:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$${NGROK_AUTHTOKEN}" ]; then
+          echo "ERROR: NGROK_AUTHTOKEN no configurado en .env.ai" >&2
+          exit 1
+        fi
+        if [ -n "$${NGROK_DOMAIN}" ]; then
+          exec ngrok http http://n8n:5678 --url="$${NGROK_DOMAIN}"
+        else
+          exec ngrok http http://n8n:5678
+        fi
+    ports:
+      - "127.0.0.1:4040:4040"
+    depends_on:
+      n8n:
+        condition: service_healthy
+    networks:
+      - ferreteria-ai-net
+
+networks:
+  ferreteria-ai-net:
+    name: ferreteria-ai-net
+    driver: bridge
+
+volumes:
+  ai_pgdata:
+    name: ferreteria_ai_pgdata
+  ai_n8n_data:
+    name: ferreteria_ai_n8n_data
