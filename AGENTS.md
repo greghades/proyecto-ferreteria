@@ -23,3 +23,4 @@ Todo desarrollo se ejecuta estrictamente **un Vertical Slice a la vez** siguiend
 - Cero stock negativo (`quantity_base >= 0`) y trazabilidad obligatoria vía `inventory_movements`.
 - Pagos mixtos permitidos en ventas de contado (`CASH`); moneda única estricta en Cuentas por Cobrar (`CREDIT`).
 - Respetar estrictamente la lista de **Fuera de Alcance** en `docs/context/01-reglas-negocio.md`.
+- **Integración n8n:** Cualquier integración o desarrollo, modificación, validación o prueba de un flujo de n8n DEBE realizarse exclusivamente a través del servidor MCP `n8n-mcp` configurado (`search_nodes`, `get_node`, `validate_workflow`, `n8n_create_workflow`, `n8n_update_partial_workflow`, `n8n_test_workflow`, etc.).

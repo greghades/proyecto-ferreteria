@@ -21,3 +21,4 @@ Antes de redactar cualquier propuesta (`propose`) o implementar (`apply`), consu
 3. **Pagos:** Ventas de contado (`CASH`) admiten **pagos mixtos** (`sale_payments`). Ventas a crédito (`CREDIT` / CxC) son estrictamente en **moneda única** (100% USD o 100% VES).
 4. **Inmutabilidad:** Cambiar tasas, costos o precios jamás altera documentos históricos confirmados.
 5. **Seguridad:** Permisos validados en backend por rol (`ADMIN` / `OPERATOR`), nunca solo en frontend.
+6. **Integración n8n:** Todo desarrollo, modificación, validación o prueba de flujos de n8n debe hacerse exclusivamente a través del servidor MCP `n8n-mcp` configurado.
