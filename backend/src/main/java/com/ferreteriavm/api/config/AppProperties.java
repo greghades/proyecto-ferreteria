@@ -9,6 +9,7 @@ public class AppProperties {
     private final Jwt jwt = new Jwt();
     private final Bcv bcv = new Bcv();
     private final Cors cors = new Cors();
+    private final Agent agent = new Agent();
 
     public Jwt getJwt() {
         return jwt;
@@ -20,6 +21,10 @@ public class AppProperties {
 
     public Cors getCors() {
         return cors;
+    }
+
+    public Agent getAgent() {
+        return agent;
     }
 
     public static class Jwt {
@@ -91,6 +96,18 @@ public class AppProperties {
 
         public void setAllowedOrigins(List<String> allowedOrigins) {
             this.allowedOrigins = allowedOrigins;
+        }
+    }
+
+    public static class Agent {
+        private String apiKey;
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
         }
     }
 }

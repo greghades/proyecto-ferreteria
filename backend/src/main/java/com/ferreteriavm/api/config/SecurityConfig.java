@@ -2,6 +2,7 @@ package com.ferreteriavm.api.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ferreteriavm.api.common.ApiErrorResponse;
+import com.ferreteriavm.api.security.AgentApiKeyFilter;
 import com.ferreteriavm.api.security.JwtAuthenticationFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,14 +31,17 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final AgentApiKeyFilter agentApiKeyFilter;
     private final AppProperties appProperties;
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            AgentApiKeyFilter agentApiKeyFilter,
             AppProperties appProperties,
             ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.agentApiKeyFilter = agentApiKeyFilter;
         this.appProperties = appProperties;
         this.objectMapper = objectMapper;
     }
@@ -109,8 +113,11 @@ public class SecurityConfig {
                                 .hasRole("ADMIN")
                                 .requestMatchers("/api/suppliers/**", "/api/purchases/**", "/api/accounts-payable/**")
                                 .hasRole("ADMIN")
+                                .requestMatchers("/api/agent/**")
+                                .hasRole("AGENT")
                                 .requestMatchers("/api/**").authenticated()
                                 .anyRequest().authenticated())
+                .addFilterBefore(agentApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
