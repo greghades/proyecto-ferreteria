@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AsistenteRouteImport } from './routes/asistente'
 import { Route as CatalogoRouteImport } from './routes/catalogo'
 import { Route as CobrarRouteImport } from './routes/cobrar'
 import { Route as ComprasRouteImport } from './routes/compras'
@@ -21,6 +22,11 @@ import { Route as PosRouteImport } from './routes/pos'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AsistenteRoute = AsistenteRouteImport.update({
+  id: '/asistente',
+  path: '/asistente',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CatalogoRoute = CatalogoRouteImport.update({
@@ -61,6 +67,7 @@ const PosRoute = PosRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/asistente': typeof AsistenteRoute
   '/catalogo': typeof CatalogoRoute
   '/cobrar': typeof CobrarRoute
   '/compras': typeof ComprasRoute
@@ -71,6 +78,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/asistente': typeof AsistenteRoute
   '/catalogo': typeof CatalogoRoute
   '/cobrar': typeof CobrarRoute
   '/compras': typeof ComprasRoute
@@ -82,6 +90,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/asistente': typeof AsistenteRoute
   '/catalogo': typeof CatalogoRoute
   '/cobrar': typeof CobrarRoute
   '/compras': typeof ComprasRoute
@@ -94,6 +103,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/asistente'
     | '/catalogo'
     | '/cobrar'
     | '/compras'
@@ -104,6 +114,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/asistente'
     | '/catalogo'
     | '/cobrar'
     | '/compras'
@@ -114,6 +125,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/asistente'
     | '/catalogo'
     | '/cobrar'
     | '/compras'
@@ -125,6 +137,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AsistenteRoute: typeof AsistenteRoute
   CatalogoRoute: typeof CatalogoRoute
   CobrarRoute: typeof CobrarRoute
   ComprasRoute: typeof ComprasRoute
@@ -141,6 +154,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/asistente': {
+      id: '/asistente'
+      path: '/asistente'
+      fullPath: '/asistente'
+      preLoaderRoute: typeof AsistenteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/catalogo': {
@@ -197,6 +217,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AsistenteRoute: AsistenteRoute,
   CatalogoRoute: CatalogoRoute,
   CobrarRoute: CobrarRoute,
   ComprasRoute: ComprasRoute,

@@ -15,10 +15,12 @@ import {
   LogOut,
   RefreshCw,
   History,
+  Bot,
+  Bell,
 } from "lucide-react";
 import { useOptionalAuth } from "@/lib/auth";
 import { useStore, fmtVes } from "@/lib/store";
-import { ApiError, fetchExchangeRateHistory } from "@/services/api";
+import { ApiError, fetchAdminNotifications, fetchExchangeRateHistory } from "@/services/api";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +43,7 @@ const nav = [
   { to: "/inventario", label: "Inventario y kardex", icon: Boxes, admin: true },
   { to: "/importar", label: "Importar Excel", icon: FileSpreadsheet, admin: true },
   { to: "/compras", label: "Compras y proveedores", icon: Truck, admin: true },
+  { to: "/asistente", label: "Asistente IA", icon: Bot, admin: true },
 ] as const;
 
 export function RateDialog({
@@ -248,6 +251,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const items = nav.filter((n) => role === "admin" || !n.admin);
   const sourceLabel = auth?.exchangeRate?.source ?? "MANUAL";
   const isAdmin = role === "admin";
+  const unreadNotifsQuery = useQuery({
+    queryKey: ["admin-ai-notifications-badge"],
+    queryFn: () => fetchAdminNotifications(true),
+    enabled: Boolean(auth && isAdmin),
+    refetchInterval: 30000,
+  });
+  const unreadCount = unreadNotifsQuery.data?.unreadCount ?? 0;
 
   const handleLogout = async () => {
     auth?.logout();
@@ -300,6 +310,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && auth && (
+              <Link
+                to="/asistente"
+                className="relative flex items-center gap-1.5 rounded-md border bg-secondary px-2.5 py-1.5 text-sm text-foreground transition-colors hover:bg-secondary/80"
+                aria-label="Notificaciones y Asistente IA"
+              >
+                <Bell className="size-4 text-primary" />
+                <span className="hidden sm:inline">Alertas</span>
+                {unreadCount > 0 && (
+                  <Badge variant="destructive" className="px-1.5 py-0 text-[11px]">
+                    {unreadCount}
+                  </Badge>
+                )}
+              </Link>
+            )}
             <div className="flex items-center gap-2 rounded-md border bg-secondary px-3 py-1.5 text-sm">
               <span className="text-muted-foreground">Tasa USD → VES</span>
               <span className="font-semibold tabular-nums">{fmtVes(rate)}</span>

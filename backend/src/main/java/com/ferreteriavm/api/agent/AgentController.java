@@ -1,9 +1,14 @@
 package com.ferreteriavm.api.agent;
 
+import com.ferreteriavm.api.agent.dto.AgentAdminSummaryDto;
+import com.ferreteriavm.api.agent.dto.AgentNotificationRequest;
+import com.ferreteriavm.api.agent.dto.AgentNotificationResponse;
 import com.ferreteriavm.api.agent.dto.AgentProductDto;
 import com.ferreteriavm.api.agent.dto.AgentQuoteRequest;
 import com.ferreteriavm.api.agent.dto.AgentQuoteResponse;
 import com.ferreteriavm.api.agent.dto.AgentRateDto;
+import com.ferreteriavm.api.agent.dto.AgentWhatsappMessageRequest;
+import com.ferreteriavm.api.agent.dto.AgentWhatsappMessageResponse;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,5 +42,22 @@ public class AgentController {
     @PostMapping("/quote")
     public AgentQuoteResponse calculateQuote(@Valid @RequestBody AgentQuoteRequest request) {
         return agentService.calculateQuote(request);
+    }
+
+    @GetMapping("/admin-summary")
+    public AgentAdminSummaryDto getAdminSummary() {
+        return agentService.getAdminSummary();
+    }
+
+    @PostMapping("/whatsapp/messages")
+    public AgentWhatsappMessageResponse recordWhatsappMessage(
+            @Valid @RequestBody AgentWhatsappMessageRequest request) {
+        return agentService.recordWhatsappMessage(request);
+    }
+
+    @PostMapping("/notifications")
+    public AgentNotificationResponse createNotification(
+            @Valid @RequestBody AgentNotificationRequest request) {
+        return agentService.createNotification(request);
     }
 }

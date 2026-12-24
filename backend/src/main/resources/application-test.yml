@@ -22,3 +22,8 @@ app:
     auto-sync-cooldown-seconds: 0
   cors:
     allowed-origins: http://localhost:5173,http://localhost:3000
+  ai:
+    n8n-base-url: http://127.0.0.1:59998
+    webhook-secret: test-webhook-secret
+    chat-timeout-ms: 1000
+    reply-timeout-ms: 1000

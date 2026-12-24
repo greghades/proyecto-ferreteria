@@ -87,7 +87,8 @@ public class SecurityConfig {
                                         "/cobrar",
                                         "/inventario",
                                         "/importar",
-                                        "/compras")
+                                        "/compras",
+                                        "/asistente")
                                 .permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
@@ -112,6 +113,8 @@ public class SecurityConfig {
                                 .requestMatchers("/api/cash-summary/**")
                                 .hasRole("ADMIN")
                                 .requestMatchers("/api/suppliers/**", "/api/purchases/**", "/api/accounts-payable/**")
+                                .hasRole("ADMIN")
+                                .requestMatchers("/api/admin/ai/**")
                                 .hasRole("ADMIN")
                                 .requestMatchers("/api/agent/**")
                                 .hasRole("AGENT")

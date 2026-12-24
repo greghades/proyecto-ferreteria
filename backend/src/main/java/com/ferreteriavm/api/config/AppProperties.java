@@ -10,6 +10,7 @@ public class AppProperties {
     private final Bcv bcv = new Bcv();
     private final Cors cors = new Cors();
     private final Agent agent = new Agent();
+    private final Ai ai = new Ai();
 
     public Jwt getJwt() {
         return jwt;
@@ -25,6 +26,10 @@ public class AppProperties {
 
     public Agent getAgent() {
         return agent;
+    }
+
+    public Ai getAi() {
+        return ai;
     }
 
     public static class Jwt {
@@ -108,6 +113,45 @@ public class AppProperties {
 
         public void setApiKey(String apiKey) {
             this.apiKey = apiKey;
+        }
+    }
+
+    public static class Ai {
+        private String n8nBaseUrl = "http://localhost:5678";
+        private String webhookSecret = "CAMBIAR_POR_SECRET_COMPARTIDO_WEBHOOK";
+        private int chatTimeoutMs = 20000;
+        private int replyTimeoutMs = 8000;
+
+        public String getN8nBaseUrl() {
+            return n8nBaseUrl;
+        }
+
+        public void setN8nBaseUrl(String n8nBaseUrl) {
+            this.n8nBaseUrl = n8nBaseUrl;
+        }
+
+        public String getWebhookSecret() {
+            return webhookSecret;
+        }
+
+        public void setWebhookSecret(String webhookSecret) {
+            this.webhookSecret = webhookSecret;
+        }
+
+        public int getChatTimeoutMs() {
+            return chatTimeoutMs;
+        }
+
+        public void setChatTimeoutMs(int chatTimeoutMs) {
+            this.chatTimeoutMs = chatTimeoutMs;
+        }
+
+        public int getReplyTimeoutMs() {
+            return replyTimeoutMs;
+        }
+
+        public void setReplyTimeoutMs(int replyTimeoutMs) {
+            this.replyTimeoutMs = replyTimeoutMs;
         }
     }
 }

@@ -1286,3 +1286,107 @@ export function registerSupplierPayment(
     body: payload,
   });
 }
+
+// --- Slice 17: Asistente IA Admin, Monitor WhatsApp y Notificaciones (ADMIN) ---
+
+export type ConversationStatus = "BOT_ACTIVE" | "NEEDS_HUMAN" | "HUMAN_HANDLING" | "CLOSED";
+export type MessageSenderRole = "USER" | "ASSISTANT" | "ADMIN" | "SYSTEM";
+export type NotificationType = "LOW_STOCK" | "AR_DUE" | "AP_DUE" | "WHATSAPP_ESCALATION" | "SYSTEM";
+export type NotificationSeverity = "INFO" | "WARNING" | "CRITICAL";
+
+export type AdminChatResponseDto = {
+  reply: string;
+  sessionId: string;
+};
+
+export type WhatsappConversationDto = {
+  id: number;
+  remoteJid: string;
+  contactName: string | null;
+  instanceName: string;
+  status: ConversationStatus;
+  lastMessagePreview: string | null;
+  lastMessageAt: string;
+};
+
+export type WhatsappMessageDto = {
+  id: number;
+  conversationId: number;
+  senderRole: MessageSenderRole;
+  body: string;
+  createdAt: string;
+};
+
+export type AdminNotificationDto = {
+  id: number;
+  type: NotificationType;
+  severity: NotificationSeverity;
+  title: string;
+  message: string;
+  referenceId: number | null;
+  read: boolean;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type AdminNotificationsResponseDto = {
+  unreadCount: number;
+  items: AdminNotificationDto[];
+};
+
+export function sendAdminChatMessage(message: string, sessionId?: string): Promise<AdminChatResponseDto> {
+  return apiRequest<AdminChatResponseDto>("/api/admin/ai/chat", {
+    method: "POST",
+    body: { message, sessionId },
+  });
+}
+
+export function fetchWhatsappConversations(status?: ConversationStatus): Promise<WhatsappConversationDto[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiRequest<WhatsappConversationDto[]>(`/api/admin/ai/conversations${query}`);
+}
+
+export function fetchWhatsappMessages(conversationId: number): Promise<WhatsappMessageDto[]> {
+  return apiRequest<WhatsappMessageDto[]>(`/api/admin/ai/conversations/${conversationId}/messages`);
+}
+
+export function sendWhatsappHumanReply(conversationId: number, message: string): Promise<WhatsappMessageDto> {
+  return apiRequest<WhatsappMessageDto>(`/api/admin/ai/conversations/${conversationId}/reply`, {
+    method: "POST",
+    body: { message },
+  });
+}
+
+export function takeOverWhatsappConversation(conversationId: number): Promise<WhatsappConversationDto> {
+  return apiRequest<WhatsappConversationDto>(`/api/admin/ai/conversations/${conversationId}/takeover`, {
+    method: "POST",
+  });
+}
+
+export function releaseWhatsappConversation(conversationId: number): Promise<WhatsappConversationDto> {
+  return apiRequest<WhatsappConversationDto>(`/api/admin/ai/conversations/${conversationId}/release`, {
+    method: "POST",
+  });
+}
+
+export function closeWhatsappConversation(conversationId: number): Promise<WhatsappConversationDto> {
+  return apiRequest<WhatsappConversationDto>(`/api/admin/ai/conversations/${conversationId}/close`, {
+    method: "POST",
+  });
+}
+
+export function fetchAdminNotifications(unreadOnly = false): Promise<AdminNotificationsResponseDto> {
+  return apiRequest<AdminNotificationsResponseDto>(`/api/admin/ai/notifications?unreadOnly=${unreadOnly}`);
+}
+
+export function markAdminNotificationRead(id: number): Promise<AdminNotificationDto> {
+  return apiRequest<AdminNotificationDto>(`/api/admin/ai/notifications/${id}/read`, {
+    method: "POST",
+  });
+}
+
+export function markAllAdminNotificationsRead(): Promise<void> {
+  return apiRequest<void>("/api/admin/ai/notifications/read-all", {
+    method: "POST",
+  });
+}

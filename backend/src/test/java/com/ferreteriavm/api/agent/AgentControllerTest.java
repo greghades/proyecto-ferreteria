@@ -60,4 +60,61 @@ class AgentControllerTest {
                                 .content("{\"items\":[]}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void shouldReturnAdminSummaryWithoutCostFields() throws Exception {
+        mockMvc.perform(
+                        get("/api/agent/admin-summary")
+                                .header(AgentApiKeyFilter.HEADER_NAME, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("confirmedSalesCount")))
+                .andExpect(content().string(not(containsString("costUsd"))));
+    }
+
+    @Test
+    void shouldRecordWhatsappMessageWithEscalationAndDeduplicateNotification() throws Exception {
+        mockMvc.perform(
+                        post("/api/agent/whatsapp/messages")
+                                .header(AgentApiKeyFilter.HEADER_NAME, VALID_API_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "remoteJid": "584121234567@s.whatsapp.net",
+                                          "contactName": "Carlos Perez",
+                                          "senderRole": "USER",
+                                          "body": "Quiero hablar con un vendedor",
+                                          "escalateToHuman": true
+                                        }
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"status\":\"NEEDS_HUMAN\"")))
+                .andExpect(content().string(containsString("\"botPaused\":false")));
+
+        String notifPayload =
+                """
+                {
+                  "type": "LOW_STOCK",
+                  "severity": "WARNING",
+                  "title": "Stock bajo en cemento",
+                  "message": "Quedan 2 sacos",
+                  "dedupeKey": "LOW_STOCK:TEST_1"
+                }
+                """;
+        mockMvc.perform(
+                        post("/api/agent/notifications")
+                                .header(AgentApiKeyFilter.HEADER_NAME, VALID_API_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(notifPayload))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"created\":true")));
+
+        mockMvc.perform(
+                        post("/api/agent/notifications")
+                                .header(AgentApiKeyFilter.HEADER_NAME, VALID_API_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(notifPayload))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"created\":false")));
+    }
 }
