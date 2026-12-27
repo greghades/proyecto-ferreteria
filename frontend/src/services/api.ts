@@ -21,6 +21,18 @@ export type LoginResult = {
   user: AuthUser;
 };
 
+export type DemoAccountDto = {
+  role: UserRoleCode;
+  label: string;
+  username: string;
+  password: string;
+};
+
+export type DemoConfigDto = {
+  demoMode: boolean;
+  accounts: DemoAccountDto[];
+};
+
 export type ExchangeRateSource = "BCV" | "MANUAL";
 
 export type ExchangeRateDto = {
@@ -164,6 +176,12 @@ export function loginRequest(payload: LoginPayload): Promise<LoginResult> {
 
 export function fetchMe(): Promise<AuthUser> {
   return apiRequest<AuthUser>("/api/auth/me");
+}
+
+export function fetchDemoConfig(): Promise<DemoConfigDto> {
+  return apiRequest<DemoConfigDto>("/api/auth/demo-config", {
+    auth: false,
+  });
 }
 
 export function fetchCurrentExchangeRate(): Promise<ExchangeRateDto> {

@@ -1,0 +1,85 @@
+# =============================================================================
+# Render Blueprint — Ferretería V&M (Demo Pública $0 en Render Free + Neon)
+# Importar en Render: New -> Blueprint -> seleccionar este repositorio
+# =============================================================================
+
+services:
+  # 1. Aplicación Core (Spring Boot 3 + Frontend React SPA embebido same-origin)
+  - type: web
+    name: ferreteria-vm-app
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_DEMO_MODE
+        value: "true"
+      - key: APP_BCV_SYNC_ON_STARTUP
+        value: "true"
+      - key: DB_POOL_MAX_SIZE
+        value: "5"
+      - key: DB_POOL_MIN_IDLE
+        value: "1"
+      - key: DB_POOL_MAX_LIFETIME_MS
+        value: "300000"
+      - key: DB_POOL_CONNECTION_TIMEOUT_MS
+        value: "20000"
+      - key: DB_URL
+        sync: false # jdbc:postgresql://<host-neon>/ferreteria_vm?sslmode=require
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: APP_JWT_SECRET
+        sync: false # Mínimo 32 caracteres aleatorios
+      - key: AGENT_API_KEY
+        sync: false # Debe coincidir con la credencial HTTP usada en n8n
+      - key: AI_WEBHOOK_SECRET
+        sync: false # Debe coincidir con el secret validado en los webhooks de n8n
+      - key: N8N_BASE_URL
+        sync: false # https://ferreteria-vm-n8n.onrender.com (URL pública de n8n)
+      - key: APP_CORS_ALLOWED_ORIGINS
+        sync: false # Opcional: https://ferreteria-vm-app.onrender.com
+
+  # 2. Motor de Automatización e IA (n8n con persistencia externa en Neon)
+  - type: web
+    name: ferreteria-vm-n8n
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/render/n8n/Dockerfile
+    dockerContext: ./deploy/render/n8n
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DB_TYPE
+        value: postgresdb
+      - key: DB_POSTGRESDB_SSL_ENABLED
+        value: "true"
+      - key: DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED
+        value: "false"
+      - key: DB_POSTGRESDB_PORT
+        value: "5432"
+      - key: DB_POSTGRESDB_DATABASE
+        value: n8n_db
+      - key: DB_POSTGRESDB_HOST
+        sync: false # <host-neon>.aws.neon.tech (sin https://)
+      - key: DB_POSTGRESDB_USER
+        sync: false
+      - key: DB_POSTGRESDB_PASSWORD
+        sync: false
+      - key: N8N_ENCRYPTION_KEY
+        sync: false # Clave fija para descifrar credenciales tras reinicios
+      - key: WEBHOOK_URL
+        sync: false # https://ferreteria-vm-n8n.onrender.com/
+      - key: N8N_HOST
+        sync: false # ferreteria-vm-n8n.onrender.com
+      - key: N8N_PROTOCOL
+        value: https
+      - key: GENERIC_TIMEZONE
+        value: America/Caracas
+      - key: TZ
+        value: America/Caracas
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384

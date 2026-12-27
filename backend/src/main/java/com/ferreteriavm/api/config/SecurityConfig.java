@@ -91,6 +91,7 @@ public class SecurityConfig {
                                         "/asistente")
                                 .permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/api/auth/demo-config").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/exchange-rates/manual")
                                 .hasRole("ADMIN")

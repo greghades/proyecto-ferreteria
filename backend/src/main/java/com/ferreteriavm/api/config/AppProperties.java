@@ -11,6 +11,7 @@ public class AppProperties {
     private final Cors cors = new Cors();
     private final Agent agent = new Agent();
     private final Ai ai = new Ai();
+    private final Demo demo = new Demo();
 
     public Jwt getJwt() {
         return jwt;
@@ -30,6 +31,10 @@ public class AppProperties {
 
     public Ai getAi() {
         return ai;
+    }
+
+    public Demo getDemo() {
+        return demo;
     }
 
     public static class Jwt {
@@ -152,6 +157,18 @@ public class AppProperties {
 
         public void setReplyTimeoutMs(int replyTimeoutMs) {
             this.replyTimeoutMs = replyTimeoutMs;
+        }
+    }
+
+    public static class Demo {
+        private boolean enabled = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
     }
 }

@@ -1,10 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
-import { AlertCircle, Loader2, Lock, User } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { AlertCircle, Loader2, Lock, ShieldCheck, Sparkles, User, UserCheck } from "lucide-react";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { meta } from "@/components/app/AppShell";
 import { useAuth } from "@/lib/auth";
-import { ApiError } from "@/services/api";
+import { ApiError, fetchDemoConfig, type DemoAccountDto, type DemoConfigDto } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,19 +22,29 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [demoConfig, setDemoConfig] = useState<DemoConfigDto | null>(null);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  useEffect(() => {
+    let active = true;
+    fetchDemoConfig()
+      .then((cfg) => {
+        if (active && cfg.demoMode && cfg.accounts.length > 0) {
+          setDemoConfig(cfg);
+        }
+      })
+      .catch(() => {
+        // Silencioso: si no está disponible o falla la consulta, el bloque demo permanece oculto.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const performLogin = async (userVal: string, passVal: string) => {
     setErrorMsg(null);
-
-    if (!username.trim() || !password) {
-      setErrorMsg("Ingresa tu usuario y contraseña.");
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const user = await login(username, password);
+      const user = await login(userVal, passVal);
       await navigate({ to: user.role === "ADMIN" ? "/" : "/catalogo", replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -45,6 +55,24 @@ function LoginPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMsg(null);
+
+    if (!username.trim() || !password) {
+      setErrorMsg("Ingresa tu usuario y contraseña.");
+      return;
+    }
+
+    await performLogin(username, password);
+  };
+
+  const handleDemoLogin = async (account: DemoAccountDto) => {
+    setUsername(account.username);
+    setPassword(account.password);
+    await performLogin(account.username, account.password);
   };
 
   return (
@@ -126,6 +154,51 @@ function LoginPage() {
             </form>
           </CardContent>
         </Card>
+
+        {demoConfig?.demoMode && demoConfig.accounts.length > 0 && (
+          <Card className="border-primary/25 bg-primary/5 shadow-sm">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                <Sparkles className="size-4" />
+                <span>Modo Demo</span>
+              </div>
+              <CardDescription className="text-xs">
+                Entorno de demostración con datos precargados. Ingresa en un clic con un rol de prueba.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {demoConfig.accounts.map((account) => {
+                  const isAdmin = account.role === "ADMIN";
+                  return (
+                    <Button
+                      key={account.username}
+                      type="button"
+                      variant={isAdmin ? "default" : "outline"}
+                      className="w-full justify-start"
+                      disabled={submitting}
+                      onClick={() => void handleDemoLogin(account)}
+                    >
+                      {isAdmin ? (
+                        <ShieldCheck className="mr-2 size-4 shrink-0" />
+                      ) : (
+                        <UserCheck className="mr-2 size-4 shrink-0" />
+                      )}
+                      <span>{isAdmin ? "Entrar como Admin" : "Entrar como Operador"}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
+                {demoConfig.accounts.map((account) => (
+                  <span key={`${account.username}-creds`} className="font-mono">
+                    {account.username} / {account.password}
+                  </span>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
