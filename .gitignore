@@ -88,3 +88,4 @@ tmp/
 .settings/
 .DS_Store
 Thumbs.db
+.neon
